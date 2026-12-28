@@ -118,6 +118,16 @@ kbd { font: inherit; color: var(--text); }
 .affix.on .main:hover .plus::after { content: "×"; font-size: 14px; color: #ec8a70; }
 .ladder .cur { background: #30260f; box-shadow: inset 2px 0 var(--gold); }
 .ladder.named button { grid-template-columns: 62px 1fr auto; }
+.affixes h4.with-btn { display: flex; justify-content: space-between; align-items: baseline; }
+.add-group { font-weight: 400; font-size: 12.5px; color: var(--dim); }
+.add-group:hover, .add-group[aria-expanded=true] { color: var(--gold); }
+.new-group { padding: 2px 9px 6px; }
+.group-row { display: flex; align-items: baseline; }
+.group-row .group { flex: 1; } .group-row .rm { flex: 0 0 28px; }
+.group { display: flex; justify-content: space-between; gap: 8px; width: 100%; margin-top: 4px; padding: 4px 9px; border-left: 2px solid var(--line); text-align: left; color: var(--dim); }
+.group:not(:disabled):hover { background: var(--raise); }
+.group[aria-pressed="true"] { border-left-color: var(--gold); color: var(--gold); }
+.group:disabled { opacity: .6; cursor: default; }
 .picked { display: grid; grid-template-columns: 30px 1fr auto 28px; gap: 6px; align-items: baseline; padding: 3px 0 3px 9px; border-radius: 4px; }
 .picked:hover { background: var(--raise); }
 .picked b { color: var(--gold); }

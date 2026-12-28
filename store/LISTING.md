@@ -114,14 +114,14 @@ The extension works only on the official Path of Exile trade site. It needs acce
 
 Бесплатно, Public, все регионы.
 
-## 5. Инструкции для проверки (Test instructions)
+## 5. Инструкции для проверки (Test instructions, до 500 символов)
 
 ```
-No account is needed to see the main features.
+No account is needed for the main features.
 1. Open https://pathofexile2.com/trade/search/poe2/Standard
-2. Press Alt+X. The "Affixes" tab opens on the left.
-3. Type "Gold Ring" in the first field and pick it. The list shows the affixes this base can roll.
+2. Press Alt+X: the "Affixes" tab opens on the left.
+3. Type "Gold Ring" in the first field and pick it to see the affixes this base can roll.
 4. Expand "T1-8" next to "# to maximum Life" and click T1: the filter is added with its value.
-5. Press Alt+S to bookmark the search, then hover over the bookmark to see the saved filters.
-Running the search itself may require signing in to the trade site.
+5. Press Alt+S to bookmark the search, then hover over the bookmark to see its filters.
+Running the search may require signing in to the site.
 ```

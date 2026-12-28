@@ -14,6 +14,8 @@ const range = (min, max) => [min && `≥ ${min}`, max && `≤ ${max}`].filter(Bo
 export function createPoolView({ h, toast }) {
   let variant = null;   // profile picked with the chips, for a class whose bases differ
   let kind = 'e';       // which kind of filter to list and add
+  let picked = null;    // group of filters chosen to add to, when the search has several
+  let adding = false;   // the list of group kinds is open
   let query = '', openRow = null, busy = false, lastSig = null;
 
   const baseInput = h('input', { type: 'text', class: 'field', autocomplete: 'off', role: 'combobox', 'aria-expanded': 'false' });
@@ -93,15 +95,26 @@ export function createPoolView({ h, toast }) {
   find.addEventListener('input', () => { query = find.value; lastSig = null; render(); });
 
   // ── affix rows ──────────────────────────────────────────────────────────
+  // The group the list works with. The choice is dropped once the set of groups changes.
+  const keyOf = (groups) => groups.map((g) => g.name).join('|');
+  function target(groups = Site.groups()) {
+    const g = picked?.key === keyOf(groups) && groups[picked.n];
+    return g && !g.off ? g : Site.mainGroup(groups);
+  }
+  const choose = (el) => {
+    const groups = Site.groups(), n = groups.findIndex((g) => g.el === el);
+    picked = n < 0 ? null : { n, key: keyOf(groups) };
+  };
+  const addGroup = (k) => run(async () => { const el = await Site.addGroup(k); adding = false; choose(el); return !!el; });
   function add(a, family, value) {
-    run(() => Site.addStat(a, langs(), value, family.inverted));
+    run(() => Site.addStat(a, langs(), value, family.inverted, target()?.el));
   }
 
   // Everything in the current search, also what this base's list doesn't have.
-  function selectedBlock(filters) {
-    if (!filters.length) return [];
-    return [h('h4', {}, t('afSelected'), h('span', { class: 'dim' }, ` ${filters.length}`)), ...filters.map((f, n) =>
-      h('div', { class: `picked${f.off ? ' off' : ''}` },
+  function selectedBlock(filters, groups, into) {
+    if (!groups.length) return [];
+    const row = (f, n) =>
+      h('div', { class: `picked${f.off || groups.find((g) => g.el === f.group)?.off ? ' off' : ''}` },
         h('b', {}, f.tier),
         h('span', { class: 'x' }, f.text, f.letter !== 'e' && h('small', {}, ` ${f.letter ? t(`kind_${f.letter}`).toLowerCase() : f.label}`)),
         h('span', { class: 'v' }, range(f.min, f.max)),
@@ -112,15 +125,30 @@ export function createPoolView({ h, toast }) {
             done = Site.selected().findIndex((y) => y.row === x.row) === n && x.text === f.text;
             return done;
           }); }),
-        }, '×')))];
+        }, '×'));
+    const head = (g, i, empty) => h('div', { class: 'group-row' }, h('button', {
+      type: 'button', class: 'group', disabled: g.off, 'aria-pressed': String(g === into), title: t(g.off ? 'afGroupOff' : 'afGroupTip'),
+      onclick: () => { picked = { n: i, key: keyOf(groups) }; lastSig = null; render(); },
+    }, h('span', {}, `${g.name} ${range(g.min, g.max)}`), h('small', {}, g.off ? t('afGroupOff') : g === into ? t('afGroupHere') : '')),
+    empty && h('button', { type: 'button', class: 'rm', title: t('afGroupRemove'), 'aria-label': t('afGroupRemove'), onclick: () => run(() => Site.removeGroup(g.el)) }, '×'));
+    const rows = filters.map((f, n) => [f, row(f, n)]);
+    return [h('h4', { class: 'with-btn' }, h('span', {}, t('afSelected'), h('span', { class: 'dim' }, ` ${filters.length}`)),
+      h('button', { type: 'button', class: 'add-group', 'aria-expanded': String(adding), onclick: () => { adding = !adding; lastSig = null; render(); } }, t('afGroupAdd'))),
+      adding && h('div', { class: 'chips new-group' }, ...Object.keys(Site.GROUPS).map((k) =>
+        h('button', { type: 'button', title: t(`groupTip_${k}`), onclick: () => addGroup(k) }, t(`group_${k}`)))),
+      ...(groups.length < 2 ? rows.map(([, el]) => el)
+        : groups.flatMap((g, i) => {
+          const own = rows.filter(([f]) => f.group === g.el).map(([, el]) => el);
+          return [head(g, i, !g.el.querySelector('.filter.full-span')), ...own];
+        }))].filter(Boolean);
   }
 
-  function affixRow(a, filters) {
+  function affixRow(a, filters) { // `filters` of the target group
     const f = Pool.familyOfLadder(a.index), single = isSingleRange(f), isOpen = openRow === a.index;
     const mine = filters.find((x) => Site.isFor(x, a)), on = !!mine;
     const head = h('div', { class: `affix${on ? ' on' : ''}` },
       h('button', { type: 'button', class: 'main', title: t(on ? 'afRemove' : 'afAdd'), 'aria-pressed': String(on),
-        onclick: () => (on ? run(() => Site.removeStats((x) => Site.isFor(x, a))) : add(a, f, null)) },
+        onclick: () => (on ? run(() => Site.removeStats((x) => x.group === mine.group && Site.isFor(x, a))) : add(a, f, null)) },
         h('span', { class: 'plus' }, on ? '✓' : '+'),
         h('span', { class: 'x' }, a[getLang()], a.hybrid && h('small', {}, ` ${t('afHybrid')}`))),
       a.tiers && h('button', {
@@ -140,8 +168,10 @@ export function createPoolView({ h, toast }) {
 
   function render() {
     if (busy) return;
-    const ctx = context(), filters = Site.selected();
-    const sig = JSON.stringify([getLang(), ctx.item, ctx.cls, ctx.indexes, ctx.none, query, openRow, kind, filters.map(({ row, ids, ...f }) => f)]);
+    const ctx = context(), filters = Site.selected(), groups = Site.groups(), into = target(groups);
+    const inTarget = filters.filter((f) => f.group === into?.el);
+    const sig = JSON.stringify([getLang(), ctx.item, ctx.cls, ctx.indexes, ctx.none, query, openRow, kind, filters.map(({ row, ids, group, ...f }) => [f, groups.findIndex((g) => g.el === group)]),
+      groups.map(({ el, ...g }) => [g, el === into?.el])]);
     if (sig === lastSig) return; // nothing changed: keep focus and scroll
     lastSig = sig;
     baseInput.placeholder = t('afBase'); baseInput.setAttribute('aria-label', t('afBase'));
@@ -167,19 +197,19 @@ export function createPoolView({ h, toast }) {
     }, t(`kind_${k}`))));
 
     if (!ctx.cls) {
-      body.replaceChildren(...selectedBlock(filters), h('div', { class: 'empty' }, t(ctx.none ? 'afUnknown' : 'afPick')));
+      body.replaceChildren(...selectedBlock(filters, groups, into), h('div', { class: 'empty' }, t(ctx.none ? 'afUnknown' : 'afPick')));
       return;
     }
     const scroll = body.scrollTop;
     const list = byKind[kind].filter((a) => !query.trim() || Pool.matches(a[getLang()], query))
       .sort((a, b) => a[getLang()].localeCompare(b[getLang()]));
-    body.replaceChildren(...selectedBlock(filters), ctx.unique ? h('div', { class: 'empty' }, t('afUnique')) : '');
-    if ('ihr'.includes(kind)) body.append(h('h4', {}, t(`kindTip_${kind}`), h('span', { class: 'dim' }, ` ${list.length}`)), ...list.map((a) => affixRow(a, filters)));
+    body.replaceChildren(...selectedBlock(filters, groups, into), ctx.unique ? h('div', { class: 'empty' }, t('afUnique')) : '');
+    if ('ihr'.includes(kind)) body.append(h('h4', {}, t(`kindTip_${kind}`), h('span', { class: 'dim' }, ` ${list.length}`)), ...list.map((a) => affixRow(a, inTarget)));
     for (const [affix, kind] of SECTIONS) {
       const part = list.filter((a) => a.affix === affix && a.kind === kind);
       if (!part.length) continue;
       const title = t(affix === 'prefix' ? 'afPrefixes' : 'afSuffixes') + (kind === 'n' ? '' : `: ${t(kind === 'd' ? 'afDesecrated' : 'afSpecial')}`);
-      body.append(h('h4', {}, title, h('span', { class: 'dim' }, ` ${part.length}`)), ...part.map((a) => affixRow(a, filters)));
+      body.append(h('h4', {}, title, h('span', { class: 'dim' }, ` ${part.length}`)), ...part.map((a) => affixRow(a, inTarget)));
     }
     if (!list.length) body.append(h('div', { class: 'empty' }, t('afNothing')));
     body.scrollTop = scroll;

@@ -39,6 +39,53 @@ const LETTERS = { explicit: 'e', desecrated: 'd', fractured: 'f', crafted: 'm', 
 const statRows = () => [...document.querySelectorAll('.filter.full-span')]
   .filter((r) => r.querySelector('input.minmax') && r.querySelector('.filter-title .mutate-type'));
 
+// Stat filters come in groups: "and", "not", "count"… A group the user switched off is folded.
+export function groups() {
+  return [...document.querySelectorAll('.filter-group')].filter((el) => el.querySelector('.filter-select-mutate')).map((el) => {
+    const head = el.querySelector('.filter-group-header'), title = head?.querySelector('.filter-title');
+    const name = norm([...(title?.childNodes || [])].filter((n) => !n.classList?.contains('filter-tip')).map((n) => n.textContent).join(' '));
+    const [min, max] = [...(head?.querySelectorAll('input.minmax') || [])].map((i) => i.value);
+    return {
+      el, name, min: min || '', max: max || '', off: !!head?.querySelector('.toggle-btn.off'),
+      // every filter of such a group is required; the other kinds have a hint or numbers of their own
+      all: !title?.querySelector('.filter-tip') && !head?.querySelector('input.minmax') && !['not', 'нет'].includes(name.toLowerCase()),
+    };
+  });
+}
+export const mainGroup = (list = groups()) => list.find((g) => g.all && !g.off) || null;
+
+// Kinds of groups the site offers, by its own names.
+export const GROUPS = {
+  and: ['and', 'и'], count: ['count', 'количество'], not: ['not', 'нет'], if: ['if', 'если'],
+  weight: ['weighted sum', 'сумма с приоритетами'], weight2: ['weighted sum v2', 'взвешенная сумма v2'],
+};
+// → the new group's element, or null. "Count" starts with "at least 1": without a number it does nothing.
+export async function addGroup(kind) {
+  openFilters();
+  const sel = await until(() => { const s = document.querySelector('.filter-group-select'); return s?.offsetParent && s; });
+  const old = new Set(groups().map((g) => g.el));
+  if (!sel || !await choose(sel, '', (list) => list.find((o) => GROUPS[kind].includes(labelOf(o).toLowerCase())), 1500)) return null;
+  const el = await until(() => groups().find((g) => !old.has(g.el))?.el);
+  const min = kind === 'count' && el?.querySelector('.filter-group-header input.minmax');
+  if (min && !min.value) setNativeValue(min, 1);
+  return el;
+}
+export async function removeGroup(el) {
+  const n = groups().length;
+  el.querySelector('.filter-group-header .remove-btn')?.click();
+  return !!await until(() => groups().length < n, 1500);
+}
+
+// → the group to add to: the given one, else the first active "and", else a new "and".
+async function groupFor(el) {
+  openFilters();
+  if (el?.isConnected) return el;
+  await until(() => groups().length);
+  const found = mainGroup();
+  if (found) return found.el;
+  return addGroup('and');
+}
+
 // The stat filters of the current search, whatever they are.
 export function selected() {
   return statRows().map((row) => {
@@ -46,7 +93,7 @@ export function selected() {
     const [min, max] = [...row.querySelectorAll('input.minmax')].map((i) => i.value);
     const control = row.querySelector('.poe2tf-control.is-set:not([hidden]) .poe2tf-label');
     return {
-      row, letter, text, ids: idsOfText(letter, text), label: row.querySelector('.mutate-type').textContent.trim(),
+      row, group: row.closest('.filter-group'), letter, text, ids: idsOfText(letter, text), label: row.querySelector('.mutate-type').textContent.trim(),
       min: min || '', max: max || '', tier: control?.textContent || '', off: !!row.querySelector('.toggle-btn.off'),
     };
   });
@@ -61,11 +108,13 @@ function fill(row, value, inverted) {
 }
 
 // Adds the affix (or reuses its row) and fills the number. → false if the site doesn't offer it.
-export async function addStat(a, langs, value, inverted) {
-  openFilters();
-  const old = selected().find((f) => isFor(f, a));
+export async function addStat(a, langs, value, inverted, into) {
+  const group = await groupFor(into);
+  if (!group) return false;
+  const mine = () => selected().filter((f) => f.group === group && isFor(f, a));
+  const [old] = mine();
   if (old) { fill(old.row, value, inverted); return true; }
-  const sel = await until(() => document.querySelector('.filter-select-mutate'));
+  const sel = await until(() => { const s = group.querySelector('.filter-select-mutate'); return s?.offsetParent && s; });
   if (!sel) return false;
   const before = statRows().length;
   for (const lang of langs) {
@@ -80,7 +129,7 @@ export async function addStat(a, langs, value, inverted) {
       return same[a.pos[lang]] || null; // `pos` tells apart filters with identical wording
     }, 1200);
     if (!ok) continue;
-    const added = await until(() => statRows().length > before && selected().filter((f) => isFor(f, a)).pop());
+    const added = await until(() => statRows().length > before && mine().pop());
     if (added && value != null) fill(added.row, value, inverted);
     return !!added;
   }
