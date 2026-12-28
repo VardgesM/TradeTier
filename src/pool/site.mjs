@@ -94,11 +94,18 @@ export function selected() {
     const control = row.querySelector('.poe2tf-control.is-set:not([hidden]) .poe2tf-label');
     return {
       row, group: row.closest('.filter-group'), letter, text, ids: idsOfText(letter, text), label: row.querySelector('.mutate-type').textContent.trim(),
-      min: min || '', max: max || '', tier: control?.textContent || '', off: !!row.querySelector('.toggle-btn.off'),
+      min: min || '', max: max || '', weight: row.querySelector('input.weight')?.value || '', tier: control?.textContent || '', off: !!row.querySelector('.toggle-btn.off'),
     };
   });
 }
-export const isFor = (f, a) => f.letter === a.letter && f.ids.has(a.id);
+// An affix we have no number for (id null) is known by its wording.
+export const isFor = (f, a) => f.letter === a.letter && (a.id == null ? tight(f.text) === tight(a.en) : f.ids.has(a.id));
+
+export function setNumbers(row, { min, max, weight }) {
+  const [lo, hi] = row.querySelectorAll('input.minmax'), w = row.querySelector('input.weight');
+  for (const [box, v] of [[lo, min], [hi, max], [w, weight]]) if (box && v !== undefined && box.value !== String(v)) setNativeValue(box, v);
+}
+export const setGroupNumbers = (el, numbers) => setNumbers(el.querySelector('.filter-group-header'), numbers);
 
 function fill(row, value, inverted) {
   const [min, max] = row.querySelectorAll('input.minmax');
@@ -124,7 +131,7 @@ export async function addStat(a, langs, value, inverted, into) {
     const ok = await choose(sel, query, (list) => {
       const same = list.filter((o) => {
         const cls = [...(o.querySelector('.mutate-type')?.classList || [])].find((c) => c.startsWith('mutate-type-'));
-        return LETTERS[cls?.slice(12)] === a.letter && tight(labelOf(o)) === want;
+        return (LETTERS[cls?.slice(12)] || '') === a.letter && tight(labelOf(o)) === want;
       });
       return same[a.pos[lang]] || null; // `pos` tells apart filters with identical wording
     }, 1200);
@@ -146,6 +153,15 @@ export async function removeStats(match) {
     if (!btn) return false;
     btn.click();
     if (!await until(() => statRows().length < n, 1500)) return false;
+  }
+}
+
+// Empties the active groups: the main one stays, the others go. Switched-off groups are left alone.
+export async function clearStats() {
+  for (;;) {
+    const list = groups(), main = mainGroup(list), extra = list.find((g) => !g.off && g !== main);
+    if (!extra) return !main || removeStats((f) => f.group === main.el);
+    if (!await removeGroup(extra.el)) return false;
   }
 }
 

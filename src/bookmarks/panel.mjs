@@ -78,7 +78,7 @@ async function del(node) {
 }
 
 function exportFile() {
-  const url = URL.createObjectURL(new Blob([M.exportText(data.tree)], { type: 'application/json' }));
+  const url = URL.createObjectURL(new Blob([M.exportText(data.tree, data.sets)], { type: 'application/json' }));
   h('a', { href: url, download: 'tradetier-bookmarks.json' }).click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
@@ -86,8 +86,8 @@ function importFile() {
   const input = h('input', { type: 'file', accept: '.json,application/json' });
   input.addEventListener('change', async () => {
     try {
-      const nodes = M.parseImport(await input.files[0].text());
-      await change((d) => { d.tree.push(...nodes); });
+      const text = await input.files[0].text(), nodes = M.parseImport(text), sets = M.parseSets(text);
+      await change((d) => { d.tree.push(...nodes); d.sets.push(...sets); });
       toast(t('bmImported', { n: [...M.walk(nodes)].filter((n) => n.kind === 'link').length }));
     } catch { toast(t('bmBadFile')); }
   });
@@ -367,7 +367,7 @@ export async function initPanel() {
   // dropping on the empty space moves to the end of the root
   list.addEventListener('dragover', (e) => { if (dragId) { e.preventDefault(); clearDrop(); } });
   list.addEventListener('drop', (e) => { if (dragId) { e.preventDefault(); const id = dragId; dragId = null; change((d) => { M.move(d.tree, id, null); }); } });
-  pool = createPoolView({ h, toast });
+  pool = createPoolView({ h, toast, sets: { list: () => data.sets, change: (fn) => change((d) => fn(d)) } });
   toastEl = h('div', { class: 'toast', role: 'status', hidden: true });
   panel = h('div', { class: 'panel' },
     h('div', { class: 'head', role: 'tablist' }, tabButton('bookmarks', t('bmTitle')), tabButton('history', t('bmHistory')), tabButton('affixes', t('afTitle')),

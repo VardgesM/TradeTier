@@ -13,7 +13,7 @@ export const HISTORY_MAX = 50;
 
 let seq = 0;
 export const newId = () => `${Date.now().toString(36)}${(seq++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-export const emptyStore = () => ({ tree: [], history: [] });
+export const emptyStore = () => ({ tree: [], history: [], sets: [] });
 
 // A trade search address → its parts, or null. state is null until something is searched.
 export function parseUrl(href) {
@@ -126,9 +126,22 @@ export function cleanNodes(nodes, depth = 0) {
   }
   return out;
 }
+// Saved groups of affixes, see src/pool/sets-view.mjs
+const SET_KINDS = ['and', 'count', 'not', 'if', 'weight', 'weight2'];
+export function cleanSets(sets) {
+  return arr(sets, 500).filter((s) => SET_KINDS.includes(s?.kind)).map((s) => ({
+    id: newId(), name: str(s.name) || '…', kind: s.kind, min: str(s.min, 20), max: str(s.max, 20),
+    filters: arr(s.filters).map((f) => ({
+      letter: str(f?.letter, 1), id: str(f?.id, 80) || null, en: str(f?.en, 500), ru: str(f?.ru, 500),
+      pos: { en: Number(f?.pos?.en) || 0, ru: Number(f?.pos?.ru) || 0 },
+      min: str(f?.min, 20), max: str(f?.max, 20), weight: str(f?.weight, 20), tier: str(f?.tier, 20),
+    })),
+  }));
+}
+export const parseSets = (text) => cleanSets(JSON.parse(text)?.sets);
 export function parseImport(text) {
   const data = JSON.parse(text);
   if (data?.app !== 'tradetier' || !Array.isArray(data.tree)) throw new Error('not a TradeTier file');
   return cleanNodes(data.tree);
 }
-export const exportText = (tree) => JSON.stringify({ app: 'tradetier', version: 1, tree }, null, 1);
+export const exportText = (tree, sets = []) => JSON.stringify({ app: 'tradetier', version: 1, tree, sets }, null, 1);

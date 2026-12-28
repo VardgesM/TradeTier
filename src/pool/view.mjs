@@ -4,6 +4,8 @@ import { norm, detectTypes, pickedItem } from '../content/detect.mjs';
 import { computeAllTiers, computeThresholds, isSingleRange } from '../tiers/compute.mjs';
 import * as Pool from './pool.mjs';
 import * as Site from './site.mjs';
+import { createItemView } from './item-view.mjs';
+import { createSetsView } from './sets-view.mjs';
 
 const num = (v) => String(Math.round(v * 100) / 100);
 const span = (ranges) => ranges.map(([a, b]) => (a === b ? num(a) : `${num(a)}–${num(b)}`)).join(' / ');
@@ -11,7 +13,7 @@ const SECTIONS = [['prefix', 'n'], ['suffix', 'n'], ['prefix', 'd'], ['suffix', 
 const KINDS = ['e', 'f', 'd', 'm', 'i', 'h', 'r', 'p'];
 const range = (min, max) => [min && `≥ ${min}`, max && `≤ ${max}`].filter(Boolean).join(' ');
 
-export function createPoolView({ h, toast }) {
+export function createPoolView({ h, toast, sets }) {
   let variant = null;   // profile picked with the chips, for a class whose bases differ
   let kind = 'e';       // which kind of filter to list and add
   let picked = null;    // group of filters chosen to add to, when the search has several
@@ -22,9 +24,13 @@ export function createPoolView({ h, toast }) {
   const baseList = h('div', { class: 'suggest', hidden: true });
   const chips = h('div', { class: 'chips' });
   const kinds = h('div', { class: 'chips kinds', role: 'group' });
+  // What the tab shows instead of the affix list: '' | 'item' (a pasted item) | 'sets'
+  let mode = '';
+  const setMode = (m) => { mode = mode === m ? '' : m; lastSig = null; render(); if (mode === 'item') itemView.focus(); };
+  const tools = h('div', { class: 'chips tools' });
   const find = h('input', { type: 'search', class: 'field' });
   const body = h('div', { class: 'list affixes' });
-  const root = h('div', { class: 'pool' }, h('div', { class: 'pool-top' }, h('div', { class: 'combo' }, baseInput, baseList), chips, kinds, find), body);
+  const root = h('div', { class: 'pool' }, h('div', { class: 'pool-top' }, h('div', { class: 'combo' }, baseInput, baseList), tools, chips, kinds, find), body);
 
   // What the page searches for: an exact base, or a class.
   function context() {
@@ -106,6 +112,36 @@ export function createPoolView({ h, toast }) {
     picked = n < 0 ? null : { n, key: keyOf(groups) };
   };
   const addGroup = (k) => run(async () => { const el = await Site.addGroup(k); adding = false; choose(el); return !!el; });
+  const env = {
+    h, toast, run, langs, choose, target, sets,
+    context: () => context(), redraw: () => { lastSig = null; render(); }, close: () => { mode = ''; lastSig = null; render(); },
+  };
+  const itemView = createItemView(env), setsView = createSetsView(env);
+  root.addEventListener('paste', (e) => {
+    const text = e.clipboardData?.getData('text/plain') || '';
+    if (!/^-{6,}$/m.test(text)) return; // an ordinary paste into a field
+    e.preventDefault();
+    if (itemView.load(text)) { mode = 'item'; lastSig = null; render(); } else toast(t('itBad'));
+  });
+
+  // Moves every active filter of the active groups to the next tier, weaker (-1) or better (1).
+  function shift(dir) {
+    const ctx = context(), active = new Set(Site.groups().filter((g) => !g.off).map((g) => g.el));
+    let moved = 0;
+    for (const f of Site.selected()) {
+      if (f.off || !active.has(f.group) || !'efdm'.includes(f.letter || '-')) continue;
+      const ladder = Pool.ladderFor(ctx.indexes, f.ids, f.letter === 'd'), side = ladder?.inverted ? 'max' : 'min';
+      if (!ladder || f[side] === '') continue;
+      const steps = (isSingleRange(ladder) ? computeThresholds(ladder).map((o) => o.min) : computeAllTiers(ladder).map((o) => o[side]));
+      const up = (dir > 0) !== ladder.inverted, now = Number(f[side]);
+      const next = steps.filter((v) => (up ? v > now : v < now)).sort((a, b) => (up ? a - b : b - a))[0];
+      if (next === undefined) continue;
+      Site.setNumbers(f.row, { [side]: num(next) });
+      moved++;
+    }
+    if (!moved) toast(t(dir > 0 ? 'afTop' : 'afBottom'));
+    lastSig = null; render();
+  }
   function add(a, family, value) {
     run(() => Site.addStat(a, langs(), value, family.inverted, target()?.el));
   }
@@ -133,6 +169,8 @@ export function createPoolView({ h, toast }) {
     empty && h('button', { type: 'button', class: 'rm', title: t('afGroupRemove'), 'aria-label': t('afGroupRemove'), onclick: () => run(() => Site.removeGroup(g.el)) }, '×'));
     const rows = filters.map((f, n) => [f, row(f, n)]);
     return [h('h4', { class: 'with-btn' }, h('span', {}, t('afSelected'), h('span', { class: 'dim' }, ` ${filters.length}`)),
+      filters.length > 0 && h('button', { type: 'button', class: 'shift', title: t('afSofterTip'), onclick: () => shift(-1) }, t('afSofter')),
+      filters.length > 0 && h('button', { type: 'button', class: 'shift', title: t('afStricterTip'), onclick: () => shift(1) }, t('afStricter')),
       h('button', { type: 'button', class: 'add-group', 'aria-expanded': String(adding), onclick: () => { adding = !adding; lastSig = null; render(); } }, t('afGroupAdd'))),
       adding && h('div', { class: 'chips new-group' }, ...Object.keys(Site.GROUPS).map((k) =>
         h('button', { type: 'button', title: t(`groupTip_${k}`), onclick: () => addGroup(k) }, t(`group_${k}`)))),
@@ -181,7 +219,7 @@ export function createPoolView({ h, toast }) {
     if (busy) return;
     const ctx = context(), filters = Site.selected(), groups = Site.groups(), into = target(groups);
     const inTarget = filters.filter((f) => f.group === into?.el);
-    const sig = JSON.stringify([getLang(), ctx.item, ctx.cls, ctx.indexes, ctx.none, query, openRow, kind, filters.map(({ row, ids, group, ...f }) => [f, groups.findIndex((g) => g.el === group)]),
+    const sig = JSON.stringify([getLang(), ctx.item, ctx.cls, ctx.indexes, ctx.none, query, openRow, kind, mode, mode === 'sets' && sets.list().map((s) => s.id), filters.map(({ row, ids, group, ...f }) => [f, groups.findIndex((g) => g.el === group)]),
       groups.map(({ el, ...g }) => [g, el === into?.el])]);
     if (sig === lastSig) return; // nothing changed: keep focus and scroll
     lastSig = sig;
@@ -200,13 +238,20 @@ export function createPoolView({ h, toast }) {
     const byKind = Object.fromEntries(KINDS.map((k) => [k, k === 'p' ? Pool.pseudoList() : ctx.cls ? Pool.affixesOf(ctx.indexes, k, ctx.entry) : []]));
     if (!byKind[kind].length) kind = 'e';
     const pseudo = kind === 'p';
-    find.hidden = !ctx.cls && !pseudo;
+    tools.replaceChildren(...[['item', 'itOpen'], ['sets', 'stOpen']].map(([m, key]) =>
+      h('button', { type: 'button', 'aria-pressed': String(mode === m), onclick: () => setMode(m) }, t(key))));
+    find.hidden = !ctx.cls && !pseudo; kinds.hidden = false;
     kinds.setAttribute('aria-label', t('afKind'));
     kinds.replaceChildren(...KINDS.filter((k) => byKind[k].length).map((k) => h('button', {
       type: 'button', 'aria-pressed': String(k === kind), title: t(`kindTip_${k}`),
       onclick: () => { kind = k === kind && !ctx.cls ? 'e' : k; openRow = null; lastSig = null; body.scrollTop = 0; render(); },
     }, t(`kind_${k}`))));
 
+    if (mode) {
+      chips.hidden = kinds.hidden = find.hidden = true;
+      body.replaceChildren(...(mode === 'item' ? itemView.render() : [...setsView.render(into), ...selectedBlock(filters, groups, into)]));
+      return;
+    }
     if (!ctx.cls && !pseudo) {
       body.replaceChildren(...selectedBlock(filters, groups, into), h('div', { class: 'empty' }, t(ctx.none ? 'afUnknown' : 'afPick')));
       return;

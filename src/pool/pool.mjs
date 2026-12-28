@@ -105,6 +105,32 @@ export const idsOfText = (letter, text) => memo('texts', () => {
   return m;
 }).get(`${letter}|${tight(text)}`) || new Set();
 
+// A filter as the views use it, or null when we don't have it.
+export function filterFor(letter, id) {
+  const f = P.filters[letter + id];
+  return f ? { id, letter, en: f[0], ru: f[1], pos: { en: f[2], ru: f[3] } } : null;
+}
+// Several filters can share a wording: prefer the one these bases roll.
+export function bestId(ids, indexes = []) {
+  const rolled = new Set(indexes.flatMap((p) => P.profiles[p].mods).map((i) => P.ladders[i].id));
+  return [...ids].find((id) => rolled.has(id)) ?? [...ids][0] ?? null;
+}
+export const rolls = (index, id) => P.profiles[index].mods.some((i) => P.ladders[i].id === id);
+// The ladder of a filter on the given bases; without bases, only if there is just one.
+export function ladderFor(indexes, ids, desecrated) {
+  for (const p of indexes || []) { const f = familyOn(p, ids, desecrated); if (f) return f; }
+  if (indexes?.length) return null;
+  const all = P.ladders.flatMap((l, i) => ('nds'.includes(l.kind) && !l.hybrid && ids.has(l.id) ? [i] : []));
+  return all.length === 1 ? familyOfLadder(all[0]) : null;
+}
+// The longest base name inside a line: magic items wrap it in affix names.
+export function baseInText(text) {
+  const t = ` ${norm(text)} `;
+  let best = null;
+  for (const [name, b] of byName) if (t.includes(` ${name} `) && (!best || name.length > best[0].length)) best = [name, b];
+  return best ? best[1] : null;
+}
+
 // Every word must occur, in any order.
 export function matches(text, query) {
   const t = norm(text).replace(/ё/g, 'е');

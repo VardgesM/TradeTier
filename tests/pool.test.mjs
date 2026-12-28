@@ -5,6 +5,8 @@ import { tradeHash } from '../tools/trade-hash.mjs';
 import { setItemData, resolveFamily, norm } from '../src/content/detect.mjs';
 import { buildIndex } from '../src/content/stat-index.mjs';
 import * as Pool from '../src/pool/pool.mjs';
+import { parseItem } from '../src/pool/item.mjs';
+import { parseSets, exportText } from '../src/bookmarks/model.mjs';
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url)));
 const pool = read('../assets/pool.json'), tiers = read('../assets/tiers.json');
@@ -81,4 +83,40 @@ test('pseudo filters are listed for any base and recognised by their text', () =
   assert.equal(find('total_life').affix, 'sums');
   assert.equal(find('number_of_empty_prefix_mods').affix, 'counts');
   for (const a of list) for (const l of ['en', 'ru']) assert.ok(Pool.idsOfText('p', a[l]).has(a.id), a[l]);
+});
+
+test('items copied in the game become filters with tiers', () => {
+  const item = (name) => parseItem(readFileSync(new URL(`./items/${name}.ru.txt`, import.meta.url), 'utf8'));
+  const row = (it, letter, re) => it.mods.find((m) => m.letter === letter && re.test(m.filter?.en));
+  const robe = item('rare-robe');
+  assert.deepEqual([robe.rarity, robe.base.names[0]], ['rare', 'Vile Robe']);
+  const shield = row(robe, 'e', /^# to maximum Energy Shield \(Local\)$/); // flat + hybrid, the search adds them up
+  assert.deepEqual([shield.tiers, shield.value, shield.floor], [[1, 1], 121, 117]);
+  assert.equal(row(robe, 'd', /increased Energy Shield/).floor, 80);
+  assert.equal(row(robe, 'm', /Lightning Resistance/).tiers[0], 3);
+  assert.ok(robe.mods.some((m) => m.letter === 'f' && !m.filter && /Истощающее присутствие$/.test(m.text)));
+
+  const gloves = item('magic-gloves');
+  assert.equal(gloves.base.names[0], 'Vaal Mitts');
+  assert.deepEqual(gloves.mods.map((m) => m.floor), [26.5, 2]);
+
+  const unique = item('unique-gloves');
+  assert.ok(unique.unique && unique.name === 'Власть Доэдре Сшитые перчатки');
+});
+
+test('plain Ctrl+C text: the tier is worked out from the roll', () => {
+  const it = parseItem('Item Class: Rings\nRarity: Rare\nDoom Loop\nGold Ring\n--------\nItem Level: 80\n--------\n10% increased Rarity of Items found (implicit)\n--------\n+101 to maximum Life\n15% reduced Attribute Requirements\n+20% to Cold Resistance (fractured)\n--------\nCorrupted');
+  assert.deepEqual(it.mods.map((m) => m.letter), ['i', 'e', 'e', 'f']);
+  const [, life, req] = it.mods;
+  assert.ok(life.tiers.length === 1 && life.floor <= 101 && life.floor > 80);
+  assert.ok(req.inverted && req.value === -15);
+  assert.equal(parseItem('some text'), null);
+});
+
+test('sets survive export and import, unknown kinds do not', () => {
+  const set = { kind: 'count', name: 'x', min: '1', max: '', filters: [{ letter: 'f', id: LIFE, en: 'a', ru: 'b', pos: { en: 0, ru: 0 }, min: '5', max: '', weight: '', tier: 'T1' }] };
+  const [back, ...rest] = parseSets(exportText([], [set, { kind: 'evil', filters: [] }]));
+  assert.equal(rest.length, 0);
+  const { id, ...same } = back;
+  assert.deepEqual(same, set);
 });
