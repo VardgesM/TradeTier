@@ -1,5 +1,6 @@
 /* Operates the site's own dropdowns, so the search stays an ordinary site search. */
-import { norm, typesOfCategory } from '../content/detect.mjs';
+import { norm, tight, typesOfCategory } from '../content/detect.mjs';
+import { idsOfText } from './pool.mjs';
 import { readTitle, setNativeValue } from '../content/rows.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -18,11 +19,11 @@ const type = (input, text) => {
 const options = (sel) => [...sel.querySelectorAll('.multiselect__element .multiselect__option:not(.multiselect__option--group)')];
 const labelOf = (o) => norm([...o.childNodes].filter((n) => !n.classList?.contains('mutate-type')).map((n) => n.textContent).join(' '));
 
-async function choose(sel, query, pick) {
+async function choose(sel, query, pick, ms) {
   const input = sel.querySelector('input');
   input.focus();
   if (query) type(input, query);
-  const opt = await until(() => pick(options(sel)));
+  const opt = await until(() => pick(options(sel)), ms);
   if (opt) opt.click();
   else if (query) type(input, '');
   input.blur();
@@ -33,11 +34,24 @@ export function openFilters() {
   if (document.querySelector('.toggle-search-btn .collapsed')) document.querySelector('.toggle-search-btn').click();
 }
 
+// how the site marks each kind of filter (class mutate-type-…) → our letter
+const LETTERS = { explicit: 'e', desecrated: 'd', fractured: 'f', crafted: 'm', implicit: 'i', enchant: 'h', rune: 'r', augment: 'r' };
 const statRows = () => [...document.querySelectorAll('.filter.full-span')]
   .filter((r) => r.querySelector('input.minmax') && r.querySelector('.filter-title .mutate-type'));
-const keyOf = (r) => { const t = readTitle(r.querySelector('.filter-title')); return `${t.type}|${norm(t.text)}`; };
-export const filterKey = (kind, text) => `${kind === 'd' ? 'desecrated' : 'explicit'}|${norm(text)}`;
-export const presentKeys = () => new Set(statRows().map(keyOf));
+
+// The stat filters of the current search, whatever they are.
+export function selected() {
+  return statRows().map((row) => {
+    const { type: kind, text } = readTitle(row.querySelector('.filter-title')), letter = LETTERS[kind] || '';
+    const [min, max] = [...row.querySelectorAll('input.minmax')].map((i) => i.value);
+    const control = row.querySelector('.poe2tf-control.is-set:not([hidden]) .poe2tf-label');
+    return {
+      row, letter, text, ids: idsOfText(letter, text), label: row.querySelector('.mutate-type').textContent.trim(),
+      min: min || '', max: max || '', tier: control?.textContent || '', off: !!row.querySelector('.toggle-btn.off'),
+    };
+  });
+}
+export const isFor = (f, a) => f.letter === a.letter && f.ids.has(a.id);
 
 function fill(row, value, inverted) {
   const [min, max] = row.querySelectorAll('input.minmax');
@@ -46,29 +60,50 @@ function fill(row, value, inverted) {
   if (box) setNativeValue(box, value ?? '');
 }
 
-// Adds the stat (or reuses its row) and fills the number. → false if the site doesn't offer it.
-export async function addStat({ text, kind, pos, value, inverted }) {
+// Adds the affix (or reuses its row) and fills the number. → false if the site doesn't offer it.
+export async function addStat(a, langs, value, inverted) {
   openFilters();
-  const key = filterKey(kind, text);
-  const old = statRows().find((r) => keyOf(r) === key);
-  if (old) { fill(old, value, inverted); return true; }
+  const old = selected().find((f) => isFor(f, a));
+  if (old) { fill(old.row, value, inverted); return true; }
   const sel = await until(() => document.querySelector('.filter-select-mutate'));
   if (!sel) return false;
-  const cls = `mutate-type-${kind === 'd' ? 'desecrated' : 'explicit'}`, want = norm(text);
-  const before = new Set(statRows());
-  const ok = await choose(sel, text, (list) => {
-    const same = list.filter((o) => o.querySelector(`.${cls}`) && labelOf(o) === want);
-    return same[pos] || null; // `pos` tells apart filters with identical wording
-  });
-  if (!ok) return false;
-  const row = await until(() => statRows().find((r) => !before.has(r) && keyOf(r) === key));
-  if (row && value != null) fill(row, value, inverted);
-  return !!row;
+  const before = statRows().length;
+  for (const lang of langs) {
+    const want = tight(a[lang]);
+    // an input can't hold line breaks: search for the longest line, then compare the whole text
+    const query = a[lang].split('\n').reduce((x, y) => (y.length > x.length ? y : x));
+    const ok = await choose(sel, query, (list) => {
+      const same = list.filter((o) => {
+        const cls = [...(o.querySelector('.mutate-type')?.classList || [])].find((c) => c.startsWith('mutate-type-'));
+        return LETTERS[cls?.slice(12)] === a.letter && tight(labelOf(o)) === want;
+      });
+      return same[a.pos[lang]] || null; // `pos` tells apart filters with identical wording
+    }, 1200);
+    if (!ok) continue;
+    const added = await until(() => statRows().length > before && selected().filter((f) => isFor(f, a)).pop());
+    if (added && value != null) fill(added.row, value, inverted);
+    return !!added;
+  }
+  return false;
 }
 
-export async function setBase(name) {
+// Removes every filter `match` accepts. Rows are looked up again each time: the site may
+// reuse the elements of a removed row for the next one.
+export async function removeStats(match) {
+  for (;;) {
+    const f = selected().find(match);
+    if (!f) return true;
+    const n = statRows().length, btn = f.row.querySelector('.remove-btn');
+    if (!btn) return false;
+    btn.click();
+    if (!await until(() => statRows().length < n, 1500)) return false;
+  }
+}
+
+export async function setBase(names) {
   const sel = document.querySelector('.multiselect.search-select');
-  return !!sel && choose(sel, name, (list) => list.find((o) => labelOf(o) === norm(name)));
+  for (const name of sel ? names : []) if (await choose(sel, name, (list) => list.find((o) => labelOf(o) === norm(name)), 1200)) return true;
+  return false;
 }
 
 // The site drops the picked item when its text is erased while the list is open.

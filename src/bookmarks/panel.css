@@ -112,3 +112,17 @@ kbd { font: inherit; color: var(--text); }
 .ladder button { display: grid; grid-template-columns: 42px 76px 1fr auto; gap: 8px; width: 100%; padding: 3px 8px; text-align: left; font-variant-numeric: tabular-nums; }
 .ladder button:hover, .ladder button:focus-visible { background: #342a17; }
 .ladder b { color: var(--gold); }
+.kinds { padding-top: 8px; border-top: 1px solid var(--line); }
+.affix.on .x { color: #c9c9ff; }
+.affix.on .main:hover .plus { font-size: 0; }
+.affix.on .main:hover .plus::after { content: "×"; font-size: 14px; color: #ec8a70; }
+.ladder .cur { background: #30260f; box-shadow: inset 2px 0 var(--gold); }
+.ladder.named button { grid-template-columns: 62px 1fr auto; }
+.picked { display: grid; grid-template-columns: 30px 1fr auto 28px; gap: 6px; align-items: baseline; padding: 3px 0 3px 9px; border-radius: 4px; }
+.picked:hover { background: var(--raise); }
+.picked b { color: var(--gold); }
+.picked .x { color: var(--mod); } .picked .x small { color: var(--dim); }
+.picked .v { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.picked.off .x, .picked.off .v { opacity: .5; text-decoration: line-through; }
+.rm { color: var(--dim); font-size: 16px; line-height: 1; }
+.rm:hover { color: #ec8a70; }

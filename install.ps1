@@ -16,7 +16,7 @@
     Expand-Archive "$tmp\t.zip" "$tmp\new"
     $version = (Get-Content "$tmp\new\manifest.json" -Raw -Encoding UTF8 | ConvertFrom-Json).version
     New-Item -ItemType Directory -Path $dir -Force | Out-Null
-    foreach ($part in 'src', 'assets', 'icons') {
+    foreach ($part in 'src', 'assets', 'icons', '_locales') {
       if (Test-Path "$dir\$part") { Remove-Item "$dir\$part" -Recurse -Force }
     }
     Copy-Item "$tmp\new\*" $dir -Recurse -Force

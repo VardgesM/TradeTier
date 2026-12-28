@@ -1,5 +1,5 @@
 /* Which affixes, with which tiers, a base can roll (assets/pool.json). Pure, no DOM. */
-import { norm, stripName } from '../content/detect.mjs';
+import { norm, tight, stripName } from '../content/detect.mjs';
 import { buildCombinedFamily } from '../content/affix.mjs';
 
 let P = null;
@@ -10,7 +10,7 @@ export function setPool(data) {
   P = data;
   byName = new Map();
   cache.clear();
-  P.bases.forEach(([en, ru, i]) => { for (const n of [norm(en), norm(ru)]) if (!byName.has(n)) byName.set(n, i); });
+  P.bases.forEach((b) => { for (const n of [norm(b[0]), norm(b[1])]) if (!byName.has(n)) byName.set(n, b); });
 }
 
 export const profile = (i) => P.profiles[i];
@@ -21,7 +21,7 @@ export const baseList = () => P.bases;
 // "Золотое кольцо" or "Андвариус Золотое кольцо" → { index, unique }, or null
 export function profileOfBase(text) {
   const base = stripName(text, (n) => byName.has(n));
-  return base == null ? null : { index: byName.get(base), unique: base !== norm(text) };
+  return base == null ? null : { index: byName.get(base)[2], entry: byName.get(base), unique: base !== norm(text) };
 }
 
 const memo = (key, make) => { if (!cache.has(key)) cache.set(key, make()); return cache.get(key); };
@@ -30,7 +30,7 @@ export const filterOf = (l) => P.filters[(l.kind === 'd' ? 'd' : 'e') + l.id];
 export const familyOfLadder = (i) => memo(`l${i}`, () => {
   const l = P.ladders[i], cls = new Set(P.profiles.filter((p) => p.mods.includes(i)).map((p) => p.cls));
   return {
-    ids: [l.id], affix: l.affix, types: [...cls], inverted: !!l.inv, mixed: !!l.mixed, isAveraged: l.tiers[0][1].length === 2,
+    ids: [l.id], affix: l.affix, types: [...cls], inverted: !!l.inv, mixed: !!l.mixed, isAveraged: l.tiers[0]?.[1].length === 2,
     tiers: l.tiers.map(([ilvl, ranges], n) => ({ tier: n + 1, ilvl, ranges })),
   };
 });
@@ -52,18 +52,48 @@ export function familyOn(index, ids, desecrated) {
   });
 }
 
-// Affixes of one profile, or of several (a whole class) without repeats.
-export function affixesOf(indexes) {
+/*
+ * What can be searched on the given profiles, as one kind of filter:
+ *   e regular (plus desecrated-only mods)   f fractured   d desecrated   m crafted
+ *   i implicit (`base` narrows it to one base)   h enchantments from corruption   r runes and other augments
+ * `tiers` is false when the ladder isn't known for that kind.
+ */
+export function affixesOf(indexes, letter = 'e', base = null) {
   const seen = new Map();
-  for (const p of indexes) for (const i of P.profiles[p].mods) {
+  const put = (i) => {
     const l = P.ladders[i], k = `${l.id}|${l.affix}|${l.kind}`, old = seen.get(k);
-    if (old == null || (P.ladders[old].hybrid && !l.hybrid)) seen.set(k, i);
-  }
-  return [...seen.values()].map((i) => {
-    const l = P.ladders[i], f = filterOf(l);
-    return { index: i, id: l.id, affix: l.affix, kind: l.kind, hybrid: !!l.hybrid, en: f[0], ru: f[1], pos: { en: f[2], ru: f[3] } };
+    if (old == null) seen.set(k, { i, clash: false });
+    else if (old.i !== i && letter in EXTRA) old.clash = true; // differs between bases
+    else if (P.ladders[old.i].hybrid && !l.hybrid) old.i = i;
+  };
+  if (letter === 'i') P.bases.filter((b) => (base ? b === base : indexes.includes(b[2]))).forEach((b) => b[3].forEach(put));
+  else for (const p of indexes) (letter in EXTRA ? P.profiles[p].extra : P.profiles[p].mods).forEach(put);
+
+  return [...seen.values()].flatMap(({ i, clash }) => {
+    const l = P.ladders[i];
+    if (letter in EXTRA ? l.kind !== letter : l.kind === 'd' && letter !== 'e' && letter !== 'd') return [];
+    const as = letter === 'e' && l.kind === 'd' ? 'd' : letter, f = P.filters[as + l.id];
+    if (!f) return []; // the site has no such filter
+    return {
+      index: i, id: l.id, letter: as, affix: l.affix, kind: l.kind, hybrid: !!l.hybrid, tiers: !clash && letter !== 'm' && l.tiers.length > 0,
+      en: f[0], ru: f[1], pos: { en: f[2], ru: f[3] },
+    };
   });
 }
+const EXTRA = { i: 1, h: 1, r: 1 };
+export const runeNames = (i) => P.ladders[i].tiers.map((t) => t[2]);
+
+// A filter's wording in either language → stat numbers. The site can show English texts on
+// a localized page (its data is cached for a few minutes after switching languages).
+export const idsOfText = (letter, text) => memo('texts', () => {
+  const m = new Map();
+  for (const [k, f] of Object.entries(P.filters)) for (const x of [f[0], f[1]]) {
+    const key = `${k[0]}|${tight(x)}`;
+    if (!m.has(key)) m.set(key, new Set());
+    m.get(key).add(k.slice(1));
+  }
+  return m;
+}).get(`${letter}|${tight(text)}`) || new Set();
 
 // Every word must occur, in any order.
 export function matches(text, query) {

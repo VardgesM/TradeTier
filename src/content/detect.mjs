@@ -11,6 +11,9 @@ export function setItemData(data) { CATS = data.cats; BASES = data.bases; }
 
 export const norm = (s) => (s || '').replace(/[\s\u00a0↵]+/g, ' ').trim().toLowerCase();
 
+// For comparing filter texts: the site drops some line breaks without leaving a space.
+export const tight = (s) => norm(s).replace(/ /g, '');
+
 // "Андвариус Золотое кольцо" (unique name + base): drop leading words until a base matches.
 export function stripName(text, isBase) {
   const words = norm(text).replace(/ \([^)]*\)$/, '').split(' '); // "… (Legacy)" / "… (Наследие)"

@@ -57,3 +57,21 @@ test('every pool affix is addable: texts, tiers, no repeated wording within a ba
     }
   }
 });
+
+test('kinds of filters: fractured, desecrated, crafted, implicit, corruption, runes', () => {
+  const at = (base, letter) => { const b = Pool.profileOfBase(base); return Pool.affixesOf([b.index], letter, b.entry); };
+  assert.ok(at('Gold Ring', 'f').some((a) => a.id === LIFE && a.letter === 'f' && a.tiers));
+  assert.ok(at('Gold Ring', 'd').some((a) => a.kind === 'd') && at('Gold Ring', 'd').every((a) => a.letter === 'd'));
+  assert.ok(at('Gold Ring', 'm').every((a) => !a.tiers)); // crafted values are unknown
+  assert.deepEqual(at('Gold Ring', 'i').map((a) => a.en), ['#% increased Rarity of Items found']);
+  assert.ok(at('Gold Ring', 'h').length > 5);
+  assert.equal(at('Gold Ring', 'r').length, 0); // rings have no sockets
+  const str = at('Stocky Mitts', 'r').find((a) => a.en === '# to Strength');
+  assert.equal(Pool.runeNames(str.index).length, Pool.familyOfLadder(str.index).tiers.length);
+  assert.ok(Pool.runeNames(str.index).every((n) => n[0] && n[1]));
+});
+
+test('a filter is recognised by its wording in either language', () => {
+  for (const x of ['# к максимуму здоровья', '# to maximum Life']) assert.ok(Pool.idsOfText('f', x).has(LIFE), x);
+  assert.equal(Pool.idsOfText('e', 'абвгд').size, 0);
+});

@@ -22,48 +22,81 @@ const VARIANTS = {
   dex_int_armour: ['Evasion / Energy Shield', 'Уклонение / Энергощит'], str_dex_int_armour: ['All defences', 'Все виды защиты'],
 };
 
+// trade stat groups we use → the letter that prefixes a filter key
+const GROUPS = { explicit: 'e', desecrated: 'd', fractured: 'f', crafted: 'm', implicit: 'i', enchant: 'h', rune: 'r' };
+
+// Which bases a rune, soul core or idol can go into, by the game's own slot names.
+const MELEE = ['claw', 'dagger', 'one-hand-sword', 'one-hand-axe', 'one-hand-mace', 'spear', 'flail', 'two-hand-sword', 'two-hand-axe', 'two-hand-mace', 'quarterstaff', 'talisman'];
+const MARTIAL = [...MELEE, 'bow', 'crossbow', 'trap'];
+const only = (...list) => (b, cls) => list.includes(cls);
+const isArmour = (b) => b.tags.includes('armour'), isShield = (b) => b.tags.includes('shield');
+const isWeapon = only(...MARTIAL, 'wand', 'staff', 'sceptre');
+const SLOTS = {
+  All: (b, c) => isArmour(b) || isWeapon(b, c), Armour: isArmour, Shield: isShield,
+  'Buckler or Targe': (b) => b.tags.includes('buckler') || b.tags.includes('targe'),
+  'Non-parrying Shields': (b) => isShield(b) && !b.tags.includes('buckler') && !b.tags.includes('targe'),
+  'Martial Weapon': only(...MARTIAL), 'Martial Weapon Wand or Staff': only(...MARTIAL, 'wand', 'staff'), 'Martial Or Caster Weapon': isWeapon,
+  'Wand or Staff': only('wand', 'staff'), 'Caster Weapon': only('wand', 'staff'),
+  'One Hand Mace or Quarterstaff': only('one-hand-mace', 'quarterstaff'), 'Crossbow Bow or Spear': only('crossbow', 'bow', 'spear'),
+  'Maces or Talisman': only('one-hand-mace', 'two-hand-mace', 'talisman'), 'Quarterstaff or Spear': only('quarterstaff', 'spear'),
+  Sword: only('one-hand-sword', 'two-hand-sword'),
+};
+const slotOf = (name) => SLOTS[name] || only(name.toLowerCase().replace(/ /g, '-'));
+
 export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }) {
-  // trade filters by wording, and per filter: its text and position among same-worded ones
-  const byKey = new Map();
-  const filters = {}; // "e123" / "d123" → [enText, ruText, enPosition, ruPosition]
+  // trade filters by wording within a group, and per filter: its text and position among same-worded ones
+  const byKey = {};
+  const filters = {}; // "e123" (group letter + stat number) → [enText, ruText, enPosition, ruPosition]
   LANGS.forEach((lang, li) => {
     for (const g of read(`${lang}-stats`).result) {
-      if (g.id !== 'explicit' && g.id !== 'desecrated') continue;
-      const seen = new Map();
+      const letter = GROUPS[g.id];
+      if (!letter) continue;
+      const seen = new Map(), keys = (byKey[letter] ??= new Map());
       for (const e of g.entries) {
         const text = e.text.replace(/\s+/g, ' ').trim(), id = statNumber(e.id);
         const pos = seen.get(text) ?? 0;
         seen.set(text, pos + 1);
-        const f = (filters[g.id[0] + id] ??= ['', '', 0, 0]);
+        const f = (filters[letter + id] ??= ['', '', 0, 0]);
         if (f[li]) continue; // stats with several options share a number
-        f[li] = e.text.replace(/\n/g, ' ').trim(); f[li + 2] = pos; // double spaces kept: the site's search needs them
-        if (lang === 'en' && g.id === 'explicit') {
+        f[li] = e.text.trim(); f[li + 2] = pos; // line breaks and double spaces kept: the site's search needs them
+        if (lang === 'en') {
           const plain = text.replace(/ \(Local\)$/, ''), k = keyOf(plain);
-          if (!byKey.has(k)) byKey.set(k, []);
-          byKey.get(k).push({ id, re: new RegExp(`^${esc(plain).replace(/\\\+#|#/g, `(${NUM})`)}$`, 'i') });
+          if (!keys.has(k)) keys.set(k, []);
+          keys.get(k).push({ id, re: new RegExp(`^${esc(plain).replace(/\\\+#|#/g, `(${NUM})`)}$`, 'i') });
         }
       }
     }
   });
 
   let unmatched = 0;
-  const parsed = [];
-  for (const mod of read('mods')) {
-    const lines = mod.text.split('\n').map(clean), hashes = hashesOf(mod.stats);
-    const parts = [];
-    for (const line of lines) {
-      let hits = [], neg = false;
-      for (const [l, n] of [[line, false], [line.replace(/\breduced\b/i, 'increased'), true], [line.replace(/\bless\b/i, 'more'), true]]) {
-        if (n && l === line) continue;
-        hits = (byKey.get(keyOf(l)) || []).map((c) => ({ id: c.id, m: c.re.exec(l) })).filter((c) => c.m && c.m.length > 1);
-        neg = n;
-        if (hits.length) break;
+  // Mod text + internal stat names → [{ id, ranges }] for the filters of one group.
+  function parse(text, statNames, letter, { bare = false, label = '' } = {}) {
+    const hashes = hashesOf(statNames), parts = [];
+    const one = (line) => {
+      for (const [l, neg] of [[line, false], [line.replace(/\breduced\b/i, 'increased'), true], [line.replace(/\bless\b/i, 'more'), true]]) {
+        if (neg && l === line) continue;
+        const hits = (byKey[letter].get(keyOf(l)) || []).map((c) => ({ id: c.id, m: c.re.exec(l) })).filter((c) => c.m && (bare || c.m.length > 1));
+        const hit = hits.find((c) => hashes.has(c.id)) || (hits.length === 1 ? hits[0] : null);
+        if (hit) return { id: hit.id, ranges: hit.m.slice(1).map((x) => range(x, neg)) };
+        if (hits.length) return null;
       }
-      const hit = hits.find((c) => hashes.has(c.id)) || (hits.length === 1 ? hits[0] : null);
-      if (hit) parts.push({ id: hit.id, ranges: hit.m.slice(1).map((x) => range(x, neg)) });
-      else if (/\d/.test(line)) { unmatched++; if (process.env.VERBOSE) console.log('  ?', mod.type, '|', line); }
+      return null;
+    };
+    const lines = text.split('\n').map(clean), whole = lines.length > 1 && one(lines.join(' '));
+    if (whole) return [whole];
+    for (const line of lines) {
+      const part = one(line);
+      if (part) parts.push(part);
+      else if (/\d/.test(line)) { unmatched++; if (process.env.VERBOSE) console.log('  ?', label, '|', line); }
     }
-    if (parts.length) parsed.push({ ...mod, parts, hybrid: lines.length > 1 });
+    return parts;
+  }
+
+  const parsed = [], corrupted = [];
+  for (const mod of read('mods')) {
+    const isCorrupted = mod.affix === 'corrupted';
+    const parts = parse(mod.text, mod.stats, isCorrupted ? 'h' : 'e', { bare: isCorrupted, label: mod.type });
+    if (parts.length) (isCorrupted ? corrupted : parsed).push({ ...mod, parts, hybrid: mod.text.includes('\n') });
   }
 
   const ladders = [], ladderIdx = new Map();
@@ -104,23 +137,60 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
     return out.sort((a, b) => a - b);
   }
 
-  // Bases with the same possible mods share a profile.
+  // Values of one filter from several sources, best first. `named` keeps the source's name (runes).
+  function ladder(id, kind, tiers) {
+    const n = tiers[0][1].length;
+    if (n > 2 || tiers.some((t) => t[1].length !== n)) return null;
+    const inv = n > 0 && tiers.every((t) => t[1].every((r) => r[1] < 0));
+    const uniq = n ? [...new Map(tiers.map((t) => [JSON.stringify(t[1]), t])).values()] : [];
+    uniq.sort((a, b) => (sum(b[1]) - sum(a[1])) * (inv ? -1 : 1));
+    return intern({ id, affix: '', kind, ...(inv && { inv: 1 }), tiers: uniq });
+  }
+  function collect(kind, items) {
+    const by = new Map();
+    for (const { parts, level, name } of items) for (const p of parts) {
+      if (!by.has(p.id)) by.set(p.id, []);
+      by.get(p.id).push([level || 0, p.ranges, ...(name ? [name] : [])]);
+    }
+    return [...by].map(([id, tiers]) => ladder(id, kind, tiers)).filter((i) => i != null);
+  }
   const names = Object.fromEntries(LANGS.map((l) => [l, read(`${l}-bases`)]));
+  const runes = [];
+  for (const [key, a] of Object.entries(read('augments'))) for (const [slot, c] of Object.entries(a.categories)) {
+    const name = [names.en[key]?.name || key, names.ru[key]?.name || names.en[key]?.name || key], label = name[0];
+    const parts = [
+      ...(c.stat_text || []).flatMap((x) => parse(x, c.stats || [], 'r', { bare: true, label })),
+      ...(c.bonded_stat_text || []).flatMap((x) => parse(`Bonded: ${x}`, c.bonded_stats || [], 'r', { bare: true, label })),
+    ];
+    if (parts.length) runes.push({ fits: slotOf(slot), parts, level: a.level, name });
+  }
+  const implicits = read('implicits');
+  const extrasFor = (base, cls) => {
+    const tags = new Set(base.tags);
+    return [
+      ...collect('h', corrupted.filter((m) => m.domain === base.domain && spawns(m, tags))),
+      ...collect('r', runes.filter((x) => x.fits(base, cls))),
+    ].sort((a, b) => a - b);
+  };
+  const implicitsOf = (base) => collect('i', (base.implicits || []).map((k) => implicits[k]).filter(Boolean)
+    .map((m) => ({ parts: parse(m.text, m.stats, 'i', { bare: true, label: base.name }), level: 0 })));
+
+  // Bases with the same possible mods share a profile.
   const profiles = [], profIdx = new Map(), baseNames = [], seenNames = new Set();
   // ordinary bases first: radius and other special jewels must not name or lead a class
   const special = (b) => b.tags.includes('not_for_sale');
   for (const [key, base] of Object.entries(names.en).sort((a, b) => special(a[1]) - special(b[1]))) {
     const cls = CLASS[base.item_class], en = norm(base.name);
     if (!cls || bases[en] !== cls) continue; // not on the trade site
-    const mods = modsFor(base), k = `${cls}|${mods}`;
+    const mods = modsFor(base), extra = extrasFor(base, cls), k = `${cls}|${mods}|${extra}`;
     if (!profIdx.has(k)) {
       const v = base.tags.map((t) => VARIANTS[t]).find(Boolean);
       profIdx.set(k, profiles.length);
-      profiles.push({ cls, name: v || [base.name, names.ru[key].name], ...(v && { variant: 1 }), mods, bases: 0 });
+      profiles.push({ cls, name: v || [base.name, names.ru[key].name], ...(v && { variant: 1 }), mods, extra, bases: 0 });
     }
     const i = profIdx.get(k);
     profiles[i].bases++;
-    if (!seenNames.has(en)) { seenNames.add(en); baseNames.push([base.name, names.ru[key]?.name || base.name, i]); }
+    if (!seenNames.has(en)) { seenNames.add(en); baseNames.push([base.name, names.ru[key]?.name || base.name, i, implicitsOf(base)]); }
   }
   // Mods from special sources that the spawn rules don't give and only PoE2DB lists for a
   // class. Skipped when the class has that ladder anyway: PoE2DB data mixes up local and
@@ -137,7 +207,8 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
     }
   }
 
-  const used = new Set(ladders.map((l) => (l.kind === 'd' ? 'd' : 'e') + l.id));
-  console.log(`pool: ${parsed.length} game mods, ${unmatched} lines without a trade filter`);
+  // An affix can also be searched as fractured, desecrated or crafted, where the site has that filter.
+  const used = new Set(ladders.flatMap((l) => ('ihr'.includes(l.kind) ? [l.kind] : ['e', 'd', 'f', 'm']).map((g) => g + l.id)));
+  console.log(`pool: ${parsed.length} game mods, ${corrupted.length} corruptions, ${runes.length} rune effects, ${unmatched} lines without a trade filter`);
   return { filters: Object.fromEntries(Object.entries(filters).filter(([k]) => used.has(k))), ladders, profiles, bases: baseNames };
 }

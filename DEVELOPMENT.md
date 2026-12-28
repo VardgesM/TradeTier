@@ -15,7 +15,7 @@ python tools/package.py           # dist/tradetier.zip для магазинов
 
 - `tierfill-snapshot.json`: `assets/data-snapshot.json` из [Sknoww/tierfill](https://github.com/Sknoww/tierfill);
 - `en-*.json` / `ru-*.json` (`stats`, `filters`, `items`): ответы `/api/trade2/data/<имя>` с `www.pathofexile.com` и `ru.pathofexile.com`, открываются в браузере;
-- `en-bases.json`, `ru-bases.json`, `mods.json`: выжимка из `base_items.json`, `Russian/base_items.json` и `mods.json` из [RePoE](https://repoe-fork.github.io/poe2/). Делается командой `python tools/slim-sources.py <base_items> <Russian/base_items> <mods>`.
+- `en-bases.json`, `ru-bases.json`, `mods.json`, `implicits.json`, `augments.json`: выжимка из `base_items.json`, `Russian/base_items.json`, `mods.json` и `augments.json` из [RePoE](https://repoe-fork.github.io/poe2/). Делается командой `python tools/slim-sources.py <base_items> <Russian/base_items> <mods> <augments>`.
 
 Замените файлы и запустите `build-data.mjs`, затем тесты.
 

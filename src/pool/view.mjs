@@ -8,22 +8,26 @@ import * as Site from './site.mjs';
 const num = (v) => String(Math.round(v * 100) / 100);
 const span = (ranges) => ranges.map(([a, b]) => (a === b ? num(a) : `${num(a)}–${num(b)}`)).join(' / ');
 const SECTIONS = [['prefix', 'n'], ['suffix', 'n'], ['prefix', 'd'], ['suffix', 'd'], ['prefix', 's'], ['suffix', 's']];
+const KINDS = ['e', 'f', 'd', 'm', 'i', 'h', 'r'];
+const range = (min, max) => [min && `≥ ${min}`, max && `≤ ${max}`].filter(Boolean).join(' ');
 
 export function createPoolView({ h, toast }) {
   let variant = null;   // profile picked with the chips, for a class whose bases differ
+  let kind = 'e';       // which kind of filter to list and add
   let query = '', openRow = null, busy = false, lastSig = null;
 
   const baseInput = h('input', { type: 'text', class: 'field', autocomplete: 'off', role: 'combobox', 'aria-expanded': 'false' });
   const baseList = h('div', { class: 'suggest', hidden: true });
   const chips = h('div', { class: 'chips' });
+  const kinds = h('div', { class: 'chips kinds', role: 'group' });
   const find = h('input', { type: 'search', class: 'field' });
   const body = h('div', { class: 'list affixes' });
-  const root = h('div', { class: 'pool' }, h('div', { class: 'pool-top' }, h('div', { class: 'combo' }, baseInput, baseList), chips, find), body);
+  const root = h('div', { class: 'pool' }, h('div', { class: 'pool-top' }, h('div', { class: 'combo' }, baseInput, baseList), chips, kinds, find), body);
 
   // What the page searches for: an exact base, or a class.
   function context() {
     const item = pickedItem(), base = Pool.profileOfBase(item);
-    if (base) return { item, unique: base.unique, cls: Pool.profile(base.index).cls, indexes: [base.index] };
+    if (base) return { item, unique: base.unique, cls: Pool.profile(base.index).cls, indexes: [base.index], entry: base.entry };
     const types = [...(detectTypes() || [])];
     if (types.length !== 1) return { item, cls: null, none: !!item || (!!detectTypes() && !types.length) };
     const all = Pool.profilesOf(types[0]);
@@ -32,6 +36,7 @@ export function createPoolView({ h, toast }) {
     return { item: '', cls: types[0], all, indexes: narrow ? [narrow.i] : all.map((p) => p.i) };
   }
 
+  const langs = () => (getLang() === 'ru' ? ['ru', 'en'] : ['en', 'ru']);
   const li = () => (getLang() === 'ru' ? 1 : 0);
 
   async function run(fn) {
@@ -51,7 +56,7 @@ export function createPoolView({ h, toast }) {
     const option = (label, note, pick) => h('button', { type: 'button', onclick: () => { closeSuggest(); pick(); } }, label, note && h('small', {}, note));
     baseList.replaceChildren(
       ...cls.map((c) => option(typeName(c), t('afClass'), () => pickClass(c))),
-      ...hits.map((b) => option(b[lang], typeName(Pool.profile(b[2]).cls), () => run(() => Site.setBase(b[lang])))));
+      ...hits.map((b) => option(b[lang], typeName(Pool.profile(b[2]).cls), () => run(() => Site.setBase([b[lang], b[1 - lang]])))));
     if (!baseList.children.length) baseList.append(h('div', { class: 'empty' }, t('afNothing')));
     baseList.hidden = false;
     baseInput.setAttribute('aria-expanded', 'true');
@@ -89,34 +94,54 @@ export function createPoolView({ h, toast }) {
 
   // ── affix rows ──────────────────────────────────────────────────────────
   function add(a, family, value) {
-    const lang = getLang();
-    run(() => Site.addStat({ text: a[lang], kind: a.kind, pos: a.pos[lang], value, inverted: family.inverted }));
+    run(() => Site.addStat(a, langs(), value, family.inverted));
   }
 
-  function affixRow(a, present) {
+  // Everything in the current search, also what this base's list doesn't have.
+  function selectedBlock(filters) {
+    if (!filters.length) return [];
+    return [h('h4', {}, t('afSelected'), h('span', { class: 'dim' }, ` ${filters.length}`)), ...filters.map((f, n) =>
+      h('div', { class: `picked${f.off ? ' off' : ''}` },
+        h('b', {}, f.tier),
+        h('span', { class: 'x' }, f.text, f.letter !== 'e' && h('small', {}, ` ${f.letter ? t(`kind_${f.letter}`).toLowerCase() : f.label}`)),
+        h('span', { class: 'v' }, range(f.min, f.max)),
+        h('button', {
+          type: 'button', class: 'rm', title: t('afRemove'), 'aria-label': `${t('afRemove')}: ${f.text}`,
+          onclick: () => run(() => { let done = false; return Site.removeStats((x) => { // just this one, found by its place
+            if (done) return false;
+            done = Site.selected().findIndex((y) => y.row === x.row) === n && x.text === f.text;
+            return done;
+          }); }),
+        }, '×')))];
+  }
+
+  function affixRow(a, filters) {
     const f = Pool.familyOfLadder(a.index), single = isSingleRange(f), isOpen = openRow === a.index;
-    const on = present.has(Site.filterKey(a.kind, a[getLang()]));
+    const mine = filters.find((x) => Site.isFor(x, a)), on = !!mine;
     const head = h('div', { class: `affix${on ? ' on' : ''}` },
-      h('button', { type: 'button', class: 'main', title: t('afAdd'), onclick: () => add(a, f, null) },
+      h('button', { type: 'button', class: 'main', title: t(on ? 'afRemove' : 'afAdd'), 'aria-pressed': String(on),
+        onclick: () => (on ? run(() => Site.removeStats((x) => Site.isFor(x, a))) : add(a, f, null)) },
         h('span', { class: 'plus' }, on ? '✓' : '+'),
         h('span', { class: 'x' }, a[getLang()], a.hybrid && h('small', {}, ` ${t('afHybrid')}`))),
-      h('button', {
+      a.tiers && h('button', {
         type: 'button', class: 'tiers', 'aria-expanded': String(isOpen), title: t('afTiers'),
         onclick: () => { openRow = isOpen ? null : a.index; lastSig = null; render(); },
-      }, single ? span(f.tiers[0].ranges) : `${t('T')}1–${f.tiers.length} ${isOpen ? '▴' : '▾'}`));
-    if (!isOpen) return head;
-    const rows = single
+      }, single ? span(f.tiers[0].ranges) : a.letter === 'r' ? `${span(f.tiers.at(-1).ranges)}…${span(f.tiers[0].ranges)} ▾` : `${t('T')}1–${f.tiers.length} ${isOpen ? '▴' : '▾'}`));
+    if (!isOpen || !a.tiers) return head;
+    const runes = a.letter === 'r' && Pool.runeNames(a.index);
+    const rows = runes ? computeAllTiers(f).map((o, i) => [null, f.inverted ? o.max : o.min, runes[i][li()], o.ilvl ? t('afLevel', { n: o.ilvl }) : ''])
+      : single
       ? computeThresholds(f).reverse().map((o) => [o.pct === 0 ? t('worst') : o.pct === 1 ? t('best') : o.label, o.min, '', ''])
       : computeAllTiers(f).map((o) => [`${t('T')}${o.tier}`, f.inverted ? o.max : o.min, span(o.ranges), o.ilvl ? t('afLevel', { n: o.ilvl }) : '']);
-    return h('div', {}, head, h('div', { class: 'ladder' }, ...rows.map(([name, value, range, lvl]) =>
-      h('button', { type: 'button', onclick: () => add(a, f, value) },
-        h('b', {}, name), h('span', {}, `${f.inverted ? '≤' : '≥'} ${num(value)}`), h('span', { class: 'dim' }, range), h('span', { class: 'dim lvl' }, lvl)))));
+    return h('div', {}, head, h('div', { class: `ladder${runes ? ' named' : ''}` }, ...rows.map(([name, value, note, lvl]) =>
+      h('button', { type: 'button', class: mine && (f.inverted ? mine.max : mine.min) === num(value) && 'cur', onclick: () => add(a, f, value) },
+        name && h('b', {}, name), h('span', {}, `${f.inverted ? '≤' : '≥'} ${num(value)}`), h('span', { class: 'dim' }, note), h('span', { class: 'dim lvl' }, lvl)))));
   }
 
   function render() {
     if (busy) return;
-    const ctx = context(), present = Site.presentKeys();
-    const sig = JSON.stringify([getLang(), ctx.item, ctx.cls, ctx.indexes, ctx.none, query, openRow, [...present]]);
+    const ctx = context(), filters = Site.selected();
+    const sig = JSON.stringify([getLang(), ctx.item, ctx.cls, ctx.indexes, ctx.none, query, openRow, kind, filters.map(({ row, ids, ...f }) => f)]);
     if (sig === lastSig) return; // nothing changed: keep focus and scroll
     lastSig = sig;
     baseInput.placeholder = t('afBase'); baseInput.setAttribute('aria-label', t('afBase'));
@@ -132,23 +157,40 @@ export function createPoolView({ h, toast }) {
       onclick: () => { variant = p?.i ?? null; lastSig = null; render(); },
     }, p ? p.name[li()] : t('afAll'))));
 
+    const byKind = Object.fromEntries(KINDS.map((k) => [k, ctx.cls ? Pool.affixesOf(ctx.indexes, k, ctx.entry) : []]));
+    if (ctx.cls && !byKind[kind].length) kind = 'e';
+    kinds.hidden = !ctx.cls;
+    kinds.setAttribute('aria-label', t('afKind'));
+    kinds.replaceChildren(...KINDS.filter((k) => byKind[k].length).map((k) => h('button', {
+      type: 'button', 'aria-pressed': String(k === kind), title: t(`kindTip_${k}`),
+      onclick: () => { kind = k; openRow = null; lastSig = null; body.scrollTop = 0; render(); },
+    }, t(`kind_${k}`))));
+
     if (!ctx.cls) {
-      body.replaceChildren(h('div', { class: 'empty' }, t(ctx.none ? 'afUnknown' : 'afPick')));
+      body.replaceChildren(...selectedBlock(filters), h('div', { class: 'empty' }, t(ctx.none ? 'afUnknown' : 'afPick')));
       return;
     }
     const scroll = body.scrollTop;
-    const list = Pool.affixesOf(ctx.indexes).filter((a) => !query.trim() || Pool.matches(a[getLang()], query))
+    const list = byKind[kind].filter((a) => !query.trim() || Pool.matches(a[getLang()], query))
       .sort((a, b) => a[getLang()].localeCompare(b[getLang()]));
-    body.replaceChildren(ctx.unique ? h('div', { class: 'empty' }, t('afUnique')) : '');
+    body.replaceChildren(...selectedBlock(filters), ctx.unique ? h('div', { class: 'empty' }, t('afUnique')) : '');
+    if ('ihr'.includes(kind)) body.append(h('h4', {}, t(`kindTip_${kind}`), h('span', { class: 'dim' }, ` ${list.length}`)), ...list.map((a) => affixRow(a, filters)));
     for (const [affix, kind] of SECTIONS) {
       const part = list.filter((a) => a.affix === affix && a.kind === kind);
       if (!part.length) continue;
       const title = t(affix === 'prefix' ? 'afPrefixes' : 'afSuffixes') + (kind === 'n' ? '' : `: ${t(kind === 'd' ? 'afDesecrated' : 'afSpecial')}`);
-      body.append(h('h4', {}, title, h('span', { class: 'dim' }, ` ${part.length}`)), ...part.map((a) => affixRow(a, present)));
+      body.append(h('h4', {}, title, h('span', { class: 'dim' }, ` ${part.length}`)), ...part.map((a) => affixRow(a, filters)));
     }
     if (!list.length) body.append(h('div', { class: 'empty' }, t('afNothing')));
     body.scrollTop = scroll;
   }
+
+  // numbers typed on the site don't change its markup
+  let timer = null;
+  document.addEventListener('input', (e) => {
+    if (!e.target.matches?.('input.minmax') || !root.isConnected || root.hidden) return;
+    clearTimeout(timer); timer = setTimeout(render, 200);
+  }, true);
 
   return { root, render, focus: () => (find.hidden ? baseInput : find).focus() };
 }
