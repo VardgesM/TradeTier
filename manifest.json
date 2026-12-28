@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "TradeTier — PoE2 Trade Tier Filter (EN/RU)",
+  "version": "1.2.0",
+  "description": "Тиры модов, аффиксы по базе и закладки поиска для Path of Exile 2 Trade. Работает на русской и английской версиях сайта.",
+  "icons": { "16": "icons/icon-16.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
+  "browser_specific_settings": {
+    "gecko": { "id": "tradetier@local", "data_collection_permissions": { "required": ["none"] } }
+  },
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": [
+        "*://pathofexile2.com/*",
+        "*://www.pathofexile.com/trade2*",
+        "*://ru.pathofexile.com/trade2*"
+      ],
+      "js": ["src/content/loader.js"],
+      "css": ["src/ui/tier-control.css", "src/ui/results.css"],
+      "run_at": "document_idle"
+    }
+  ],
+  "web_accessible_resources": [
+    {
+      "resources": ["src/*", "assets/tiers.json", "assets/pool.json"],
+      "matches": ["*://pathofexile2.com/*", "*://www.pathofexile.com/*", "*://ru.pathofexile.com/*"]
+    }
+  ]
+}

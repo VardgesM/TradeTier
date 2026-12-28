@@ -1,0 +1,171 @@
+/*
+ * Tier badges on search results.
+ *
+ * The site filters averaged mods by (low+high)/2, so a lucky lower-tier roll can pass a
+ * tier filter. Each result line carries GGG's own tier and range; we show them against
+ * the picked tier. Lines are matched by stat id (data-field="stat.explicit.stat_123"),
+ * which works in every language; text matching is only a fallback.
+ */
+import { getSelections, subscribe } from './store.mjs';
+import {
+  templateToRegex, readRolls, parseLabels, sumLabelRanges, rollValue, rollPercentile, quality,
+} from './detect-tier.mjs';
+import { statNumber } from './stat-index.mjs';
+import { t, getLang } from '../i18n.mjs';
+
+const NS = 'poe2tf';
+const LINES = '.item-mod--explicit, .item-mod--desecrated, .item-mod--fractured';
+const ROWS = '.results .row, .resultset .row';
+const squish = (s) => (s || '').replace(/\s+/g, ' ').trim();
+
+function mk(tag, className, text) {
+  const e = document.createElement(tag);
+  if (className) e.className = className;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+let enabled = true;
+let wrapEl = null;
+let toggleEl = null;
+let wrapLang = null;
+let obs = null;
+let timer = null;
+
+function clearAll() {
+  document.querySelectorAll(`.${NS}-badge`).forEach((b) => b.remove());
+  document.querySelectorAll(`.${NS}-host`).forEach((l) => l.classList.remove(`${NS}-host`));
+}
+
+function addBadge(line, { off, text, q, title }) {
+  const b = mk('span', `${NS}-badge${off ? ` ${NS}-badge--off` : ''}`);
+  b.appendChild(mk('span', `${NS}-badge-v`, `${off ? '▼' : '✓'} ${text}`));
+  if (q) b.appendChild(mk('span', `${NS}-badge-q`, ` ·${t(q)}`));
+  b.title = title;
+  line.classList.add(`${NS}-host`);
+  line.appendChild(b);
+}
+
+// What a line says about one selection, or null when there is nothing reliable to show.
+export function judge(sel, text, labels) {
+  const { entry } = sel;
+  const count = entry.isAveraged ? 2 : 1;
+  let rolls = readRolls(text, sel.regexes, count);
+  // Inverted mods print "28% reduced" for a stored -28
+  if (rolls && entry.inverted) rolls = rolls.map((v) => -Math.abs(v));
+  const value = rolls && rollValue(rolls);
+  const misses = value != null && (entry.inverted ? value > sel.fill : value < sel.fill);
+  const ranges = sumLabelRanges(labels);
+
+  if (sel.singleRange) {
+    const pct = rolls && rollPercentile(rolls, ranges || entry.tiers[0].ranges, entry.inverted);
+    return pct == null ? null : { off: misses, pct };
+  }
+  if (!labels.length) return null;
+  const q = rolls && ranges ? quality(rollPercentile(rolls, ranges, entry.inverted)) : null;
+  // The line's own tier has another range than ours: a different mod (e.g. a hybrid one).
+  const ours = entry.tiers.find((x) => x.tier === labels[0].tier);
+  const foreign = ranges && JSON.stringify(ours?.ranges) !== JSON.stringify(ranges);
+  // Several mods summed into one line, a combined prefix+suffix ladder, or a ladder mixing
+  // separate mods that are each "tier 1" in the game: GGG's tier
+  // numbers don't correspond to ours, so compare the total with the filled value.
+  if (labels.length > 1 || entry._combined || entry.mixed || foreign) {
+    if (value == null) return null;
+    return { off: misses, tier: labels.map((l) => `${l.affix}${l.tier}`).join('+'), q };
+  }
+  return { off: labels[0].tier > sel.tier, tier: `${t('T')}${labels[0].tier}`, q };
+}
+
+function annotate() {
+  const sels = getSelections();
+  updateToggle(sels.length > 0);
+  clearAll();
+  if (!enabled || !sels.length) return;
+  const compiled = sels.map((s) => ({ ...s, regexes: [...s.templates].map(templateToRegex) }));
+
+  for (const line of document.querySelectorAll(ROWS.split(', ').map((r) => `${r} :is(${LINES})`).join(', '))) {
+    const main = line.querySelector('[data-field]');
+    const num = statNumber(main?.getAttribute('data-field'));
+    const text = squish((main || line).textContent);
+    const labelEl = line.querySelector('.lc.l');
+    const labels = labelEl ? parseLabels(labelEl.textContent, true) : parseLabels(line.textContent);
+    const sel = compiled.find((s) => (num ? s.ids.has(num) : s.regexes.some((re) => re.test(text))));
+    const r = sel && judge(sel, text, labels);
+    if (!r) continue;
+    addBadge(line, r.pct != null
+      ? { off: r.off, text: `${r.pct}%`, title: t(r.off ? 'badgePctOff' : 'badgePctOk', { pct: r.pct }) }
+      : {
+        off: r.off, text: `≈${r.tier}`, q: r.q,
+        title: t(r.off ? 'badgeOff' : 'badgeOk', { tier: r.tier }) + (r.q ? t('badgeQuality', { q: t(r.q) }) : ''),
+      });
+  }
+}
+
+// Our own writes must not re-trigger the observer.
+function run() {
+  obs.disconnect();
+  try { annotate(); } finally {
+    obs.observe(document.documentElement, { childList: true, subtree: true });
+  }
+}
+function schedule() { clearTimeout(timer); timer = setTimeout(run, 200); }
+
+function buildLegend() {
+  const info = mk('span', `${NS}-legend`, 'ⓘ');
+  info.tabIndex = 0;
+  info.setAttribute('aria-label', t('legendTitle'));
+  const tip = mk('span', `${NS}-legend-tip`);
+  tip.appendChild(mk('div', `${NS}-legend-title`, t('legendTitle')));
+  const row = (cls, sample, key) => {
+    const r = mk('div', `${NS}-legend-row`);
+    r.append(mk('b', cls, sample), document.createTextNode(` —${t(key)}`));
+    tip.appendChild(r);
+  };
+  row(`${NS}-lg-on`, `✓ ≈${t('T')}1`, 'legendOk');
+  row(`${NS}-lg-off`, `▼ ≈${t('T')}2`, 'legendOff');
+  row(`${NS}-lg-q`, `·${t('low')} ·${t('mid')} ·${t('high')}`, 'legendQ');
+  row(`${NS}-lg-on`, '✓ 82%', 'legendPct');
+  info.appendChild(tip);
+  return info;
+}
+
+function paintToggle() {
+  toggleEl.replaceChildren(mk('span', `${NS}-dot`, enabled ? '●' : '○'), ` ≈ ${t('badges')}`);
+  toggleEl.classList.toggle('is-on', enabled);
+  toggleEl.setAttribute('aria-pressed', String(enabled));
+}
+
+function buildToggle() {
+  wrapEl?.remove();
+  wrapLang = getLang();
+  toggleEl = mk('button', `${NS}-results-toggle`);
+  toggleEl.type = 'button';
+  toggleEl.title = t('badgesTitle');
+  paintToggle();
+  toggleEl.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    enabled = !enabled;
+    paintToggle();
+    run();
+  });
+  wrapEl = mk('span', `${NS}-toggle-wrap`);
+  wrapEl.append(toggleEl, buildLegend());
+}
+
+function updateToggle(hasPick) {
+  if (!wrapEl || wrapLang !== getLang()) buildToggle();
+  // Next to the site's "Clear" button, or floating if the layout has changed
+  const anchor = document.querySelector('.controls .clear-btn, .clear-btn');
+  wrapEl.classList.toggle('is-docked', !!anchor);
+  if (anchor) {
+    if (wrapEl.nextElementSibling !== anchor) anchor.before(wrapEl);
+  } else if (wrapEl.parentElement !== document.body) document.body.appendChild(wrapEl);
+  wrapEl.hidden = !(hasPick && document.querySelector(ROWS));
+}
+
+export function initResults() {
+  obs = new MutationObserver(schedule);
+  subscribe(schedule);
+  run();
+}
