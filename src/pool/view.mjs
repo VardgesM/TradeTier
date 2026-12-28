@@ -8,7 +8,7 @@ import * as Site from './site.mjs';
 const num = (v) => String(Math.round(v * 100) / 100);
 const span = (ranges) => ranges.map(([a, b]) => (a === b ? num(a) : `${num(a)}–${num(b)}`)).join(' / ');
 const SECTIONS = [['prefix', 'n'], ['suffix', 'n'], ['prefix', 'd'], ['suffix', 'd'], ['prefix', 's'], ['suffix', 's']];
-const KINDS = ['e', 'f', 'd', 'm', 'i', 'h', 'r'];
+const KINDS = ['e', 'f', 'd', 'm', 'i', 'h', 'r', 'p'];
 const range = (min, max) => [min && `≥ ${min}`, max && `≤ ${max}`].filter(Boolean).join(' ');
 
 export function createPoolView({ h, toast }) {
@@ -166,6 +166,17 @@ export function createPoolView({ h, toast }) {
         name && h('b', {}, name), h('span', {}, `${f.inverted ? '≤' : '≥'} ${num(value)}`), h('span', { class: 'dim' }, note), h('span', { class: 'dim lvl' }, lvl)))));
   }
 
+  // Pseudo filters have no tiers: the number is the user's own.
+  function pseudoRow(a, filters) {
+    const mine = filters.find((x) => Site.isFor(x, a)), on = !!mine;
+    return h('div', { class: `affix${on ? ' on' : ''}` },
+      h('button', { type: 'button', class: 'main', title: t(on ? 'afRemove' : 'afAdd'), 'aria-pressed': String(on),
+        onclick: () => (on ? run(() => Site.removeStats((x) => x.group === mine.group && Site.isFor(x, a))) : add(a, {}, null)) },
+        h('span', { class: 'plus' }, on ? '✓' : '+'), h('span', { class: 'x' }, a[getLang()])),
+      h('input', { type: 'number', step: 'any', class: 'field min', placeholder: t('afMin'), 'aria-label': `${t('afMin')}: ${a[getLang()]}`, value: mine?.min || '',
+        onchange: (e) => { if (on || e.target.value) add(a, {}, e.target.value); } }));
+  }
+
   function render() {
     if (busy) return;
     const ctx = context(), filters = Site.selected(), groups = Site.groups(), into = target(groups);
@@ -177,7 +188,6 @@ export function createPoolView({ h, toast }) {
     baseInput.placeholder = t('afBase'); baseInput.setAttribute('aria-label', t('afBase'));
     find.placeholder = t('afFind'); find.setAttribute('aria-label', t('afFind'));
     if (baseList.hidden) baseInput.value = ctx.item || (ctx.cls ? typeName(ctx.cls) : '');
-    find.hidden = !ctx.cls;
 
     // Bases of a class differ by defence type (armour) or are single items (jewels)
     const narrow = (ctx.all || []).filter((p) => p.variant || p.cls === 'jewel');
@@ -187,24 +197,29 @@ export function createPoolView({ h, toast }) {
       onclick: () => { variant = p?.i ?? null; lastSig = null; render(); },
     }, p ? p.name[li()] : t('afAll'))));
 
-    const byKind = Object.fromEntries(KINDS.map((k) => [k, ctx.cls ? Pool.affixesOf(ctx.indexes, k, ctx.entry) : []]));
-    if (ctx.cls && !byKind[kind].length) kind = 'e';
-    kinds.hidden = !ctx.cls;
+    const byKind = Object.fromEntries(KINDS.map((k) => [k, k === 'p' ? Pool.pseudoList() : ctx.cls ? Pool.affixesOf(ctx.indexes, k, ctx.entry) : []]));
+    if (!byKind[kind].length) kind = 'e';
+    const pseudo = kind === 'p';
+    find.hidden = !ctx.cls && !pseudo;
     kinds.setAttribute('aria-label', t('afKind'));
     kinds.replaceChildren(...KINDS.filter((k) => byKind[k].length).map((k) => h('button', {
       type: 'button', 'aria-pressed': String(k === kind), title: t(`kindTip_${k}`),
-      onclick: () => { kind = k; openRow = null; lastSig = null; body.scrollTop = 0; render(); },
+      onclick: () => { kind = k === kind && !ctx.cls ? 'e' : k; openRow = null; lastSig = null; body.scrollTop = 0; render(); },
     }, t(`kind_${k}`))));
 
-    if (!ctx.cls) {
+    if (!ctx.cls && !pseudo) {
       body.replaceChildren(...selectedBlock(filters, groups, into), h('div', { class: 'empty' }, t(ctx.none ? 'afUnknown' : 'afPick')));
       return;
     }
     const scroll = body.scrollTop;
     const list = byKind[kind].filter((a) => !query.trim() || Pool.matches(a[getLang()], query))
-      .sort((a, b) => a[getLang()].localeCompare(b[getLang()]));
-    body.replaceChildren(...selectedBlock(filters, groups, into), ctx.unique ? h('div', { class: 'empty' }, t('afUnique')) : '');
+      .sort((a, b) => (pseudo ? 0 : a[getLang()].localeCompare(b[getLang()]))); // pseudo: the site's order
+    body.replaceChildren(...selectedBlock(filters, groups, into), ctx.unique && !pseudo ? h('div', { class: 'empty' }, t('afUnique')) : '');
     if ('ihr'.includes(kind)) body.append(h('h4', {}, t(`kindTip_${kind}`), h('span', { class: 'dim' }, ` ${list.length}`)), ...list.map((a) => affixRow(a, inTarget)));
+    if (pseudo) for (const s of ['sums', 'counts']) {
+      const part = list.filter((a) => a.affix === s);
+      if (part.length) body.append(h('h4', {}, t(`af_${s}`), h('span', { class: 'dim' }, ` ${part.length}`)), ...part.map((a) => pseudoRow(a, inTarget)));
+    }
     for (const [affix, kind] of SECTIONS) {
       const part = list.filter((a) => a.affix === affix && a.kind === kind);
       if (!part.length) continue;

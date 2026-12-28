@@ -75,3 +75,10 @@ test('a filter is recognised by its wording in either language', () => {
   for (const x of ['# к максимуму здоровья', '# to maximum Life']) assert.ok(Pool.idsOfText('f', x).has(LIFE), x);
   assert.equal(Pool.idsOfText('e', 'абвгд').size, 0);
 });
+
+test('pseudo filters are listed for any base and recognised by their text', () => {
+  const list = Pool.pseudoList(), find = (id) => list.find((a) => a.id === id);
+  assert.equal(find('total_life').affix, 'sums');
+  assert.equal(find('number_of_empty_prefix_mods').affix, 'counts');
+  for (const a of list) for (const l of ['en', 'ru']) assert.ok(Pool.idsOfText('p', a[l]).has(a.id), a[l]);
+});

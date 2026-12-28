@@ -56,6 +56,7 @@ export function familyOn(index, ids, desecrated) {
  * What can be searched on the given profiles, as one kind of filter:
  *   e regular (plus desecrated-only mods)   f fractured   d desecrated   m crafted
  *   i implicit (`base` narrows it to one base)   h enchantments from corruption   r runes and other augments
+ * (p, pseudo, is in pseudoList)
  * `tiers` is false when the ladder isn't known for that kind.
  */
 export function affixesOf(indexes, letter = 'e', base = null) {
@@ -81,6 +82,15 @@ export function affixesOf(indexes, letter = 'e', base = null) {
   });
 }
 const EXTRA = { i: 1, h: 1, r: 1 };
+
+// Pseudo filters: the site works them out from the whole item, so they don't depend on the base.
+// `affix` is the section: sums of values, or how many mods of a kind the item has.
+export const pseudoList = () => memo('pseudo', () => Object.entries(P.filters)
+  .filter(([k]) => k[0] === 'p' && k !== 'pnumber_of_uses_remaining') // tablets only, and they have no affix list
+  .map(([k, f]) => ({
+    id: k.slice(1), letter: 'p', affix: /^(number_of|count)_/.test(k.slice(1)) ? 'counts' : 'sums', kind: 'p', tiers: false,
+    en: f[0], ru: f[1], pos: { en: f[2], ru: f[3] },
+  })));
 export const runeNames = (i) => P.ladders[i].tiers.map((t) => t[2]);
 
 // A filter's wording in either language → stat numbers. The site can show English texts on

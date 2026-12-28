@@ -23,7 +23,7 @@ const VARIANTS = {
 };
 
 // trade stat groups we use → the letter that prefixes a filter key
-const GROUPS = { explicit: 'e', desecrated: 'd', fractured: 'f', crafted: 'm', implicit: 'i', enchant: 'h', rune: 'r' };
+const GROUPS = { explicit: 'e', desecrated: 'd', fractured: 'f', crafted: 'm', implicit: 'i', enchant: 'h', rune: 'r', pseudo: 'p' };
 
 // Which bases a rune, soul core or idol can go into, by the game's own slot names.
 const MELEE = ['claw', 'dagger', 'one-hand-sword', 'one-hand-axe', 'one-hand-mace', 'spear', 'flail', 'two-hand-sword', 'two-hand-axe', 'two-hand-mace', 'quarterstaff', 'talisman'];
@@ -53,7 +53,7 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
       if (!letter) continue;
       const seen = new Map(), keys = (byKey[letter] ??= new Map());
       for (const e of g.entries) {
-        const text = e.text.replace(/\s+/g, ' ').trim(), id = statNumber(e.id);
+        const text = e.text.replace(/\s+/g, ' ').trim(), id = letter === 'p' ? e.id.slice('pseudo.pseudo_'.length) : statNumber(e.id);
         const pos = seen.get(text) ?? 0;
         seen.set(text, pos + 1);
         const f = (filters[letter + id] ??= ['', '', 0, 0]);
@@ -210,5 +210,5 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
   // An affix can also be searched as fractured, desecrated or crafted, where the site has that filter.
   const used = new Set(ladders.flatMap((l) => ('ihr'.includes(l.kind) ? [l.kind] : ['e', 'd', 'f', 'm']).map((g) => g + l.id)));
   console.log(`pool: ${parsed.length} game mods, ${corrupted.length} corruptions, ${runes.length} rune effects, ${unmatched} lines without a trade filter`);
-  return { filters: Object.fromEntries(Object.entries(filters).filter(([k]) => used.has(k))), ladders, profiles, bases: baseNames };
+  return { filters: Object.fromEntries(Object.entries(filters).filter(([k]) => used.has(k) || k[0] === 'p')), ladders, profiles, bases: baseNames };
 }

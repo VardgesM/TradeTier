@@ -35,7 +35,7 @@ export function openFilters() {
 }
 
 // how the site marks each kind of filter (class mutate-type-…) → our letter
-const LETTERS = { explicit: 'e', desecrated: 'd', fractured: 'f', crafted: 'm', implicit: 'i', enchant: 'h', rune: 'r', augment: 'r' };
+const LETTERS = { explicit: 'e', desecrated: 'd', fractured: 'f', crafted: 'm', implicit: 'i', enchant: 'h', rune: 'r', augment: 'r', pseudo: 'p' };
 const statRows = () => [...document.querySelectorAll('.filter.full-span')]
   .filter((r) => r.querySelector('input.minmax') && r.querySelector('.filter-title .mutate-type'));
 

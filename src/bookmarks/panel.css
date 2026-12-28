@@ -105,6 +105,7 @@ kbd { font: inherit; color: var(--text); }
 .affix .main { align-items: baseline; padding: 5px 4px 5px 9px; }
 .affix .x { color: var(--mod); } .affix .x small { color: var(--dim); }
 .affix .plus { flex: 0 0 11px; color: var(--dim); }
+.affix .min { flex: 0 0 64px; width: 64px; margin: 2px 6px 2px 4px; padding: 3px 6px; text-align: center; }
 .affix.on .plus { color: var(--gold); }
 .tiers { flex: 0 0 auto; padding: 0 9px; font-size: 12.5px; color: var(--dim); white-space: nowrap; }
 .tiers:hover { color: var(--gold); }
