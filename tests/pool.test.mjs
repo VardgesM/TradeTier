@@ -6,12 +6,13 @@ import { setItemData, resolveFamily, norm } from '../src/content/detect.mjs';
 import { buildIndex } from '../src/content/stat-index.mjs';
 import * as Pool from '../src/pool/pool.mjs';
 import { parseItem } from '../src/pool/item.mjs';
-import { itemFromPicture } from '../src/pool/picture.mjs';
+import { itemFromPicture, readItem } from '../src/pool/picture.mjs';
+import { tones, unframe } from '../src/ocr/tone.mjs';
 import { parseSets, exportText } from '../src/bookmarks/model.mjs';
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url)));
 const pool = read('../assets/pool.json'), tiers = read('../assets/tiers.json');
-setItemData(tiers); Pool.setPool(pool);
+setItemData(tiers); Pool.setPool(pool, read('../assets/filters.json'));
 const index = buildIndex(tiers.stats);
 const on = (base) => Pool.affixesOf([Pool.profileOfBase(base).index]);
 const has = (base, re) => on(base).some((a) => re.test(a.en));
@@ -54,7 +55,7 @@ test('every pool affix is addable: texts, tiers, no repeated wording within a ba
     const seen = new Map();
     for (const i of p.mods) {
       const l = pool.ladders[i], f = Pool.filterOf(l), k = `${l.kind === 'd'}${f[1]}`;
-      assert.ok(f[0] && f[1] && (l.tiers.length || p.cls === 'tablet')); // some tablet mods have no number
+      assert.ok(f[0] && f[1] && (l.tiers.length || !f[0].includes('#') || p.cls === 'tablet'), f[0]); // some mods have no number
       assert.ok(!seen.has(k) || seen.get(k) === l.id, k);
       seen.set(k, l.id);
     }
@@ -95,7 +96,7 @@ test('items copied in the game become filters with tiers', () => {
   assert.deepEqual([shield.tiers, shield.value, shield.floor], [[1, 1], 121, 117]);
   assert.equal(row(robe, 'd', /increased Energy Shield/).floor, 80);
   assert.equal(row(robe, 'm', /Lightning Resistance/).tiers[0], 3);
-  assert.ok(robe.mods.some((m) => m.letter === 'f' && !m.filter && /Истощающее присутствие$/.test(m.text)));
+  assert.ok(robe.mods.some((m) => m.letter === 'f' && m.filter?.en === 'Grants Skill: Withering Presence' && /Истощающее присутствие$/.test(m.text)));
 
   const gloves = item('magic-gloves');
   assert.equal(gloves.base.names[0], 'Vaal Mitts');
@@ -150,6 +151,58 @@ test('a picture of the detailed tooltip: kinds, ranges, wrapped lines, unknown l
   assert.deepEqual(p.missed, ['Нечто совсем неизвестное 15 раз']);
 });
 
+test('game screenshots: marks beside the mods, colours, mods no base rolls today, noise', () => {
+  for (const c of read('./items/screenshots.json')) {
+    const p = itemFromPicture(c.read), it = parseItem(p.text);
+    assert.equal(it.base?.names[0] ?? null, c.base);
+    assert.deepEqual(it.mods.map((m) => [m.letter, m.value, m.filter.en]), c.mods);
+    assert.deepEqual(p.missed.filter((l) => !/divine/i.test(l)), []);
+  }
+});
+
+test('the other language is read when the base is unknown, and lends its name', async () => {
+  const lines = (...l) => l.map((x) => [x, '']), asked = [];
+  const reads = { ru: { head: ['Вову Вис'], lines: lines('Вову Вис', '+23% к сопротивлению огню', '+104 к максимуму маны') }, en: { head: ['RUBY RING'], lines: lines('RUBY RING', '+104 k MaKcHMyMy') } };
+  const best = await readItem(async (l) => { asked.push(l); return reads[l]; }, ['ru', 'en']);
+  assert.deepEqual(asked, ['ru', 'en']);
+  assert.deepEqual(parseItem(best.text).mods.map((m) => m.letter + m.value), ['i23', 'e104']);
+  assert.equal(parseItem(best.text).base.names[0], 'Ruby Ring');
+});
+
+test('what stands around the mods in pictures from the internet', () => {
+  const mods = (...lines) => parseItem(itemFromPicture({ head: [], lines: lines.map((l) => (Array.isArray(l) ? l : [l, ''])) }).text).mods.map((m) => m.letter + m.value + ' ' + m.filter.en);
+  // the kind of a mod written beside it, a range of one number, a property read with ";"
+  assert.deepEqual(mods('Iron Ring', 'CRITICAL HIT CHANCE;.10.00%', 'IMPLICIT ADDS 1 TO 4 PHYSICAL DAMAGE TO ATTACKS !', '9 SUFFIX +23(21-24) TO INTELLIGENCE i', '8(12)% INCREASED CRITICAL DAMAGE BONUS PER POWER CHARGE U |'),
+    ['i2.5 Adds # to # Physical Damage to Attacks', 'e23 # to Intelligence', 'e8 #% increased Critical Damage Bonus per Power Charge']);
+  // Path of Building: notes, runes above the last "Bonded", what the allocated passive does, the comparison below
+  assert.deepEqual(mods('Lunar Amulet', ['Allocates Conservative Casting', 'pale'], ['20% increased Mana Regeneration Rate', 'grey'], '+36 to maximum Energy Shield', '+20% to Maximum Quality (Not supported in PoB yet)', '(replacing Demon Gyre, Gold Ring)', '+30% to Cold Resistance'),
+    ['hnull Allocates Conservative Casting', 'i36 # to maximum Energy Shield', 'e20 #% to Maximum Quality']);
+  assert.deepEqual(mods('Warmonger Bow', ['+1 Suffix Modifier allowed', 'pale'], 'Bonded: 8% chance to gain an additional random Charge when you gain a Charge (Not', 'supported in PoB yet)', ['Bow Attacks fire an additional Arrow', 'pale'], '19% increased Attack Speed').map((m) => m.slice(0, 2)), ['r1', 'r8', 'r1', 'e1']);
+  // a mod isn't joined with the word above it, nor taken for one with another number or another grant
+  assert.deepEqual(mods('Emerald', 'JEWEL', '16% INCREASED EVASION RATING').map((m) => m.slice(0, 3)), ['e16']);
+  assert.deepEqual(mods('Furtive Wraps', '3(1)% INCREASED ATTACK SPEED PER 20 DEXTERITY U'), ['e3 #% increased Attack Speed per 20 Dexterity']);
+  assert.deepEqual(mods('Time-Lost Ruby', 'NOTABLE PASSIVE SKILLS IN RADIUS ALSO GRANT 3% INCREASED GLOBAL DEFENCES'), ['e3 Notable Passive Skills in Radius also grant #% increased Global Armour, Evasion and Energy Shield']);
+});
+
+test('frames are wiped off, letters stay', () => {
+  const w = 400, g = new Uint8Array(w * 40).fill(255);
+  g.fill(0, w * 10, w * 11); g.fill(0, w * 30 + 50, w * 30 + 90);
+  unframe(g, w, 40);
+  assert.equal(g.slice(w * 7, w * 14).every((x) => x === 255), true);
+  assert.equal(g[w * 30 + 60], 0);
+});
+
+test('a noisy line is matched quickly', () => {
+  const t = performance.now();
+  itemFromPicture(`+20% to Fire Resistance\n${'| a - '.repeat(60)}7\n${'x y '.repeat(80)}`);
+  assert.ok(performance.now() - t < 1500);
+});
+
+test('colours of lines', () => {
+  const data = new Uint8ClampedArray([[136, 136, 255], [184, 218, 242], [162, 145, 97], [127, 127, 127]].flatMap((c) => Array.from({ length: 10 }, () => [...c, 255]).flat()));
+  assert.deepEqual(tones({ data, width: 10 }, [0, 1, 2, 3].map((y) => [0, y, 10, y + 1])), ['', 'pale', 'gold', '']);
+});
+
 test('a tablet read off a game screenshot; the game words its mods unlike the site', () => {
   const it = parseItem(itemFromPicture(readFileSync(new URL('./items/tablet.ocr.txt', import.meta.url), 'utf8')).text);
   assert.equal(it.base.names[0], 'Breach Tablet');
@@ -175,4 +228,19 @@ test('every tablet mod has a filter, and "reduced" ones are negative', () => {
   }
   assert.deepEqual([...missing], []);
   assert.ok(n > 150, String(n));
+});
+
+test('newer mods: options in the wording, granted skills, special sources', () => {
+  const item = (...lines) => parseItem(['Item Class: X', 'Rarity: Rare', ...lines].join('\n')).mods.map((m) => m.letter + m.value + ' ' + m.filter?.en);
+  assert.deepEqual(item('Doom Beads', 'Lunar Amulet', '--------', 'Allocates Doomsayer (enchant)', '--------', '+20 to Strength'), ['hnull Allocates Doomsayer', 'e20 # to Strength']);
+  assert.deepEqual(item('Ghoul Bliss', 'Time-Lost Ruby', '--------', 'Upgrades Radius to Large'), ['enull Upgrades Radius to Large']);
+  assert.deepEqual(item('Doom Guard', 'Splintered Tower Shield', '--------', 'Grants Skill: Level 11 Raise Shield', '--------', '+20 to Strength'), ['k11 Grants Skill: Level # Raise Shield', 'e20 # to Strength']);
+  const ru = parseItem('Редкость: Редкий\nУжас\nЛунный амулет\n--------\nАктивирует Предвестник рока (enchant)');
+  assert.equal(ru.mods[0].filter.en, 'Allocates Doomsayer');
+  const on = (base) => Pool.affixesOf([Pool.profileOfBase(base).index], 'e').map((a) => a.en);
+  assert.ok(on('Gold Ring').includes('Minions deal #% increased Damage')); // the Genesis Tree
+  assert.ok(on('Splintered Tower Shield').includes('Recover # Runic Ward when you Block')); // an alloy
+  // the usual stat wins over the same words from a special source
+  const bow = parseItem('Rarity: Rare\nX\nWarmonger Bow\n--------\n+350 to Accuracy Rating');
+  assert.equal(bow.mods[0].filter.id, '691932474');
 });

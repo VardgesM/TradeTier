@@ -3,7 +3,7 @@ import { t, getLang, typeName } from '../i18n.mjs';
 import { detectTypes } from '../content/detect.mjs';
 import * as Site from './site.mjs';
 import { parseItem } from './item.mjs';
-import { itemFromPicture } from './picture.mjs';
+import { readItem } from './picture.mjs';
 import { readPicture } from '../ocr/client.mjs';
 
 export function createItemView({ h, toast, run, langs, choose, target, redraw, close }) {
@@ -21,18 +21,11 @@ export function createItemView({ h, toast, run, langs, choose, target, redraw, c
     return true;
   }
 
-  // The game may be in another language than the site, so the other one is tried when little is found.
   async function loadPicture(blob) {
     if (busy) return;
     busy = true; item = null; redraw();
     try {
-      const order = getLang() === 'ru' ? ['ru', 'en'] : ['en', 'ru'];
-      let best = null;
-      for (const lang of order) {
-        const got = itemFromPicture(await readPicture(blob, lang));
-        if (got && (!best || got.found > best.found)) best = got;
-        if (best?.found >= 2) break;
-      }
+      const best = await readItem((lang) => readPicture(blob, lang), getLang() === 'ru' ? ['ru', 'en'] : ['en', 'ru']);
       busy = false;
       if (best && load(best.text)) { missed = best.missed; toast(t('pcDone', { n: item.mods.length })); } else toast(t('pcNone'));
     } catch (e) {

@@ -16,6 +16,13 @@ function range(token, negate) {
 // A tag decides at its first match, like in the game.
 const spawns = (mod, tags) => (mod.spawn.find(([t]) => tags.has(t))?.[1] ?? 0) > 0;
 
+// Tags an item gets later: from a rune ("Can roll Berserking modifiers"), the Genesis Tree or a breach.
+const BREACH = ['breach_desecration'], GENESIS = [...BREACH, 'genesis_tree_minion', 'genesis_tree_caster'];
+const LATER = {
+  ring: GENESIS, belt: GENESIS, amulet: BREACH, helmet: ['berserking'], 'body-armour': ['soul'],
+  gloves: ['decay', 'marksman'], boots: ['chronomancy'],
+};
+
 const VARIANTS = {
   str_armour: ['Armour', 'Броня'], dex_armour: ['Evasion', 'Уклонение'], int_armour: ['Energy Shield', 'Энергощит'],
   str_dex_armour: ['Armour / Evasion', 'Броня / Уклонение'], str_int_armour: ['Armour / Energy Shield', 'Броня / Энергощит'],
@@ -23,7 +30,7 @@ const VARIANTS = {
 };
 
 // trade stat groups we use → the letter that prefixes a filter key
-const GROUPS = { explicit: 'e', desecrated: 'd', fractured: 'f', crafted: 'm', implicit: 'i', enchant: 'h', rune: 'r', pseudo: 'p' };
+const GROUPS = { explicit: 'e', desecrated: 'd', fractured: 'f', crafted: 'm', implicit: 'i', enchant: 'h', rune: 'r', pseudo: 'p', skill: 'k' };
 
 // Which bases a rune, soul core or idol can go into, by the game's own slot names.
 const MELEE = ['claw', 'dagger', 'one-hand-sword', 'one-hand-axe', 'one-hand-mace', 'spear', 'flail', 'two-hand-sword', 'two-hand-axe', 'two-hand-mace', 'quarterstaff', 'talisman'];
@@ -59,14 +66,13 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
       if (!letter) continue;
       const seen = new Map(), keys = (byKey[letter] ??= new Map());
       for (const e of g.entries) {
-        const text = e.text.replace(/\s+/g, ' ').trim(), id = letter === 'p' ? e.id.slice('pseudo.pseudo_'.length) : statNumber(e.id);
+        const text = e.text.replace(/\s+/g, ' ').trim(), 
+          // one number for several options ("Upgrades Radius to Large"): the option is a part of the id
+          id = letter === 'p' ? e.id.slice('pseudo.pseudo_'.length) : e.id.replace(/^\w+\.(stat_)?/, '');
         const pos = seen.get(text) ?? 0;
         seen.set(text, pos + 1);
         const f = (filters[letter + id] ??= ['', '', 0, 0]);
-        if (f[li]) { // stats with several options share a number
-          if (!e.id.includes('|') && letter !== 'p') alias(letter + id, e.text.trim());
-          continue;
-        }
+        if (f[li]) { if (letter !== 'p') alias(letter + id, e.text.trim()); continue; }
         f[li] = e.text.trim(); f[li + 2] = pos; // line breaks and double spaces kept: the site's search needs them
         if (lang === 'en') {
           const plain = text.replace(/ \(Local\)$/, ''), k = keyOf(plain);
@@ -77,18 +83,34 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
     }
   });
 
+  // the game drops a word the site keeps
+  for (const g of 'efm') if (filters[`${g}2081918629`]) alias(`${g}2081918629`, '#% increased effect of Socketed Items');
+
+  // wordings of the game's earlier versions
+  for (const [id, text] of [
+    ['3102607795', 'Gain #% of maximum Energy Shield as additional Stun Threshold'],
+    ['3231324164', 'Small Passive Skills in Radius also grant Gain #% of maximum Energy Shield as additional Stun Threshold'],
+    ['1177404658', '#% increased Global Defences'], ['2783157569', 'Notable Passive Skills in Radius also grant #% increased Global Defences'],
+    ['2321178454', '#% chance to Pierce an Enemy'], ['2463230181', '#% Surpassing chance to fire an additional Arrow'],
+    ['1967051901', 'Loads # additional bolts'],
+  ]) for (const g of 'eifmhrd') if (filters[g + id]) alias(g + id, text);
+
   let unmatched = 0;
   // Mod text + internal stat names → [{ id, ranges }] for the filters of one group.
-  function parse(text, statNames, letter, { bare = false, label = '', ru = null } = {}) {
+  function parse(text, statNames, letter, { bare = false, label = '', ru = null, tablet = false } = {}) {
     const hashes = hashesOf(statNames), parts = [];
     // Worded differently on the site: found by the stat's number alone, and the game's wordings are kept.
     const byNumber = (line, ruLine) => {
-      const id = ru != null && [...hashes].find((x) => filters[letter + x]);
+      const id = [...hashes].find((x) => filters[letter + x]);
       if (!id) return null;
       // "20% reduced" is -20 in an "increased" filter; the reader of items turns such words around itself
       const negate = /\b(reduced|less|slower)\b/i.test(line) && /\b(increased|more|faster)\b/i.test(filters[letter + id][0]);
-      for (const t of [line, ruLine]) if (t && !negate) alias(letter + id, t.replace(new RegExp(NUM, 'g'), '#'));
-      return { id, ranges: (line.match(new RegExp(NUM, 'g')) || []).map((x) => range(x, negate)) };
+      const plain = (t) => t.replace(new RegExp(NUM, 'g'), '#');
+      // the same words with other numbers: another filter of the same wording was meant
+      if (byKey[letter].has(keyOf(line))) return null;
+      const own = filters[letter + id][0].includes('#') ? line.replace(/\ban additional\b/i, '1 additional') : line;
+      for (const t of [own, ruLine]) if (t && !negate) alias(letter + id, plain(t));
+      return { id, ranges: (own.match(new RegExp(NUM, 'g')) || []).map((x) => range(x, negate)) };
     };
     const ruLines = (ru || '').split('\n').map(clean);
     const one = (line) => {
@@ -101,7 +123,7 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
       }
       return null;
     };
-    const lines = text.split('\n').map(clean), whole = lines.length > 1 && (one(lines.join(' ')) || byNumber(lines.join(' '), ruLines.join(' ')));
+    const lines = text.split('\n').map(clean), whole = lines.length > 1 && (one(lines.join(' ')) || (tablet && byNumber(lines.join(' '), ruLines.join(' '))));
     if (whole) return [whole];
     for (const line of lines) {
       const part = one(line) || (lines.length === 1 && byNumber(line, ruLines.join(' ')));
@@ -114,7 +136,7 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
   const parsed = [], corrupted = [];
   for (const mod of read('mods')) {
     const isCorrupted = mod.affix === 'corrupted';
-    const parts = parse(mod.text, mod.stats, isCorrupted ? 'h' : 'e', { bare: isCorrupted, label: mod.type, ru: mod.ru });
+    const parts = parse(mod.text, mod.stats, isCorrupted ? 'h' : 'e', { bare: true, label: mod.type, ru: mod.ru, tablet: mod.domain === 'tablet' });
     if (parts.length) (isCorrupted ? corrupted : parsed).push({ ...mod, parts, hybrid: mod.text.includes('\n') });
   }
 
@@ -126,15 +148,16 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
   };
   const sum = (ranges) => ranges.flat().reduce((a, b) => a + b, 0);
 
-  function modsFor(base) {
-    const tags = new Set(base.tags), groups = new Map();
+  function modsFor(base, cls) {
+    const tags = new Set(base.tags), later = new Set([...base.tags, ...(LATER[cls] || (isWeapon(base, cls) ? ['destruction'] : []))]), groups = new Map();
     for (const mod of parsed) {
       const des = mod.domain === 'desecrated';
-      if (!(des ? !['flask', 'tablet'].includes(base.domain) : mod.domain === base.domain) || !spawns(mod, tags)) continue;
+      if (!(des ? !['flask', 'tablet'].includes(base.domain) : mod.domain === base.domain) || !(mod.classes?.includes(cls) || spawns(mod, later))) continue;
+      const special = !spawns(mod, tags);
       for (const p of mod.parts) {
         // only filters the site offers for that kind of mod
-        const kind = des && filters[`d${p.id}`] ? 'd' : 'n';
-        const k = [p.id, mod.affix, kind].join('|');
+        const kind = des && filters[`d${p.id}`] ? 'd' : special ? 's' : 'n';
+        const k = [p.id, mod.affix, kind].join('\n');
         if (!groups.has(k)) groups.set(k, new Map());
         const types = groups.get(k), tk = `${mod.hybrid ? 1 : 0}${mod.type}`;
         if (!types.has(tk)) types.set(tk, []);
@@ -143,7 +166,8 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
     }
     const out = [];
     for (const [k, types] of groups) {
-      const [id, affix, kind] = k.split('|');
+      const [id, affix, kind] = k.split('\n');
+      if (kind === 's' && groups.has([id, affix, 'n'].join('\n'))) continue; // the usual ladder of the same stat
       // a mod of its own beats the same stat inside a hybrid; then the longest ladder
       const [tk, tiers] = [...types].sort((a, b) => a[0][0] - b[0][0] || b[1].length - a[1].length)[0];
       const n = tiers[0][1].length;
@@ -193,7 +217,7 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
     ].sort((a, b) => a - b);
   };
   const implicitsOf = (base) => collect('i', (base.implicits || []).map((k) => implicits[k]).filter(Boolean)
-    .map((m) => ({ parts: parse(m.text, m.stats, 'i', { bare: true, label: base.name, ru: m.ru }), level: 0 })));
+    .map((m) => ({ parts: parse(m.text, m.stats, 'i', { bare: true, label: base.name, ru: m.ru, tablet: base.domain === 'tablet' }), level: 0 })));
 
   // Bases with the same possible mods share a profile.
   const profiles = [], profIdx = new Map(), baseNames = [], seenNames = new Set();
@@ -202,7 +226,7 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
   for (const [key, base] of Object.entries(names.en).sort((a, b) => special(a[1]) - special(b[1]))) {
     const cls = CLASS[base.item_class], en = norm(base.name);
     if (!cls || bases[en] !== cls) continue; // not on the trade site
-    const mods = modsFor(base), extra = extrasFor(base, cls), k = `${cls}|${mods}|${extra}`;
+    const mods = modsFor(base, cls), extra = extrasFor(base, cls), k = `${cls}|${mods}|${extra}`;
     if (!profIdx.has(k)) {
       const v = base.tags.map((t) => VARIANTS[t]).find(Boolean);
       profIdx.set(k, profiles.length);
@@ -227,9 +251,24 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
     }
   }
 
+  // [id, letters, en, ru, places among same-worded filters if there are any]: thousands of "Allocates …", mostly the same for every letter
+  const options = (list) => {
+    const by = new Map();
+    for (const [k, f] of list) {
+      const key = JSON.stringify([k.slice(1), ...f]);
+      if (!by.has(key)) by.set(key, [k.slice(1), '', ...(f[2] || f[3] ? f : f.slice(0, 2))]);
+      by.get(key)[1] += k[0];
+    }
+    return [...by.values()];
+  };
+
   // An affix can also be searched as fractured, desecrated or crafted, where the site has that filter.
   const used = new Set(ladders.flatMap((l) => ('ihr'.includes(l.kind) ? [l.kind] : ['e', 'd', 'f', 'm']).map((g) => g + l.id)));
   console.log(`pool: ${parsed.length} game mods, ${corrupted.length} corruptions, ${runes.length} rune effects, ${unmatched} lines without a trade filter`);
   return { filters: Object.fromEntries(Object.entries(filters).filter(([k]) => used.has(k) || k[0] === 'p')),
-    aliases: Object.fromEntries(Object.entries(aliases).filter(([k]) => used.has(k))), ladders, profiles, bases: baseNames };
+    aliases: Object.fromEntries(Object.entries(aliases).filter(([k]) => used.has(k))), ladders, profiles, bases: baseNames,
+    // everything else the site can search: mods of older leagues, uniques and special crafts, still found on items
+    rest: { filters: Object.fromEntries(Object.entries(filters).filter(([k, f]) => !used.has(k) && !k.includes('|') && k[0] !== 'p' && f[0] && f[1])),
+      options: options(Object.entries(filters).filter(([k, f]) => !used.has(k) && k.includes('|') && f[0] && f[1])),
+      aliases: Object.fromEntries(Object.entries(aliases).filter(([k]) => !used.has(k))) } };
 }

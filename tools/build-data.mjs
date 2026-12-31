@@ -100,7 +100,8 @@ for (const s of Object.values(read('tierfill-snapshot').stats)) {
     ids, texts: [...new Set(all)], affix: s.affix, types: s.types, ...fixLadder(s),
   });
 }
-const pool = buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases });
+const { rest, ...pool } = buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases });
+writeFileSync(new URL('../assets/filters.json', import.meta.url), JSON.stringify(rest));
 writeFileSync(new URL('../assets/pool.json', import.meta.url), JSON.stringify(pool));
 
 // assets/tiers.json: one ladder per item class, for when the exact base isn't known.
@@ -117,7 +118,7 @@ for (const cls of new Set(pool.profiles.map((p) => p.cls))) {
     const k = JSON.stringify([l.id, l.affix, l.tiers.map((t) => t[1])]);
     if (!merged.has(k)) {
       merged.set(k, {
-        ids: [l.id], texts: [...new Set(LANGS.flatMap((g) => [...texts[l.id][g]]))], affix: l.affix, types: [],
+        ids: [l.id], texts: [...new Set(LANGS.flatMap((g) => [...(texts[l.id]?.[g] || [])]))], affix: l.affix, types: [],
         ...(l.inv && { inverted: true }), ...(l.mixed && { mixed: true }), tiers: l.tiers.map(([ilvl, ranges], i) => ({ tier: i + 1, ilvl, ranges })),
       });
     }

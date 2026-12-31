@@ -16,6 +16,7 @@ python tools/package.py           # dist/tradetier.zip для магазинов
 - `tierfill-snapshot.json`: `assets/data-snapshot.json` из [Sknoww/tierfill](https://github.com/Sknoww/tierfill);
 - `en-*.json` / `ru-*.json` (`stats`, `filters`, `items`): ответы `/api/trade2/data/<имя>` с `www.pathofexile.com` и `ru.pathofexile.com`, открываются в браузере;
 - `en-bases.json`, `ru-bases.json`, `mods.json`, `implicits.json`, `augments.json`: выжимка из `base_items.json`, `Russian/base_items.json`, `mods.json` и `augments.json` из [RePoE](https://repoe-fork.github.io/poe2/). Делается командой `python tools/slim-sources.py <base_items> <Russian/base_items> <mods> <augments> <Russian/mods>`.
+- `special-mods.json`: свойства, которые сами на предметах не выпадают (эссенции, сплавы, Древо генезиса, мастерские самоцветы), и виды предметов для них, по страницам poe2db.tw. Ключ — имя свойства в `mods.json` из RePoE. Пополняется вручную с новой лигой, до запуска `slim-sources.py`.
 
 Замените файлы и запустите `build-data.mjs`, затем тесты.
 

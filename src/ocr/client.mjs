@@ -14,7 +14,7 @@ const open = () => new Promise((resolve, reject) => {
     if (data.ready) { clearTimeout(fail); resolve({ port: port1, wait }); return; }
     const w = wait.get(data.id);
     wait.delete(data.id);
-    if (data.error) w?.reject(new Error(data.error)); else w?.resolve(data.text);
+    if (data.error) w?.reject(new Error(data.error)); else w?.resolve({ lines: data.lines, head: data.head });
   };
   frame.addEventListener('load', () => frame.contentWindow.postMessage('tradetier-ocr', new URL(frame.src).origin, [port2]), { once: true });
   document.documentElement.append(frame);

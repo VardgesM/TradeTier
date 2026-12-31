@@ -83,8 +83,8 @@ let panelReady = null;
 async function scan() {
   if (!onTradePage()) { tick(); return; }
   if (!INDEX) {
-    loading ??= Promise.all(['tiers', 'pool'].map((n) => fetch(RT.getURL(`assets/${n}.json`)).then((r) => r.json()))).then(([data, pool]) => {
-      setPool(pool);
+    loading ??= Promise.all(['tiers', 'pool', 'filters'].map((n) => fetch(RT.getURL(`assets/${n}.json`)).then((r) => r.json()))).then(([data, pool, rest]) => {
+      setPool(pool, rest);
       setItemData(data);
       INDEX = buildIndex(data.stats);
       initResults();

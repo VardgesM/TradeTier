@@ -13,6 +13,7 @@ const KIND = [[/fractured|расколот/i, 'f'], [/desecrated|очерн/i, '
   [/corrupt|оскверн|enchant|зачаров/i, 'h'], [/rune|augment|усилит|рун/i, 'r']];
 const FLAG = { fractured: 'f', desecrated: 'd', crafted: 'm', implicit: 'i', enchant: 'h', rune: 'r', augment: 'r' };
 const FLAG_RE = / \((fractured|desecrated|crafted|implicit|enchant|rune|augment)\)$/;
+export const SKILL = /^(grants skill: level|дарует умение:.*уровня)/i; // a mod of its own kind, never marked
 const N = String.raw`\d+(?:\.\d+)?`;
 const NUMBER = new RegExp(String.raw`([+-]?${N})(?:\((-?${N})[-–](-?${N})\))?`, 'g');
 const LOCAL = ['', ' (На предмете)', ' (Local)'];
@@ -23,11 +24,15 @@ const FLIP = [['increased', 'reduced'], ['more', 'less'], ['увеличение
 function flips(text) {
   const out = [[text, 1]];
   for (const [good, bad] of FLIP) if (text.includes(bad)) out.push([text.replace(bad, good), -1]);
+  for (const [good, bad] of FLIP) if (text.includes(good)) out.push([text.replace(good, bad), -1]); // a few filters are worded "reduced"
   return out;
 }
 
 // One mod text → the trade filter with the numbers it holds.
-function match(letter, text, base) {
+export const match = (letter, text, base) => matchText(letter, text, base)
+  // "fire an additional Arrow" is "fire # additional Arrows" on the site
+  || (/\ban additional \w+/i.test(text) ? matchText(letter, text.replace(/\ban additional (\w+)/i, '1 additional $1s'), base) : null);
+function matchText(letter, text, base) {
   const nums = [...text.matchAll(NUMBER)];
   const local = !!base && ARMED.test(base.cls);
   // some filters keep a number in their wording, so also try leaving some as they are
@@ -36,13 +41,15 @@ function match(letter, text, base) {
     let i = -1;
     const plain = text.replace(NUMBER, (m, v) => ((mask >> ++i) & 1 ? v.replace('+', '') : '#'));
     for (const [wording, sign] of flips(plain)) {
-      const found = LOCAL.flatMap((s) => [...Pool.idsOfText(letter, wording + s)].map((id) => ({ id, local: !!s })));
+      const found = LOCAL.flatMap((s) => [...Pool.idsOnItem(letter, wording + s)].map((id) => ({ id, local: !!s })));
       if (!found.length) continue;
-      const rolled = base ? found.filter((f) => Pool.rolls(base.index, f.id)) : [], sum = (list) => list.reduce((a, b) => a + b, 0);
+      const rolled = base ? found.filter((f) => Pool.rolls(base.index, f.id)).sort((a, b) => Pool.rolls(base.index, b.id) - Pool.rolls(base.index, a.id)) : [], sum = (list) => list.reduce((a, b) => a + b, 0);
       const value = sum(nums.filter((_, k) => !((mask >> k) & 1)).map((m) => Number(m[1]) * sign));
       // same wording, both possible here: the one whose tiers hold this number
       const fits = (f) => Pool.ladderFor([base.index], new Set([f.id]), letter === 'd')?.tiers.some((t) => value >= sum(t.ranges.map((r) => r[0])) && value <= sum(t.ranges.map((r) => r[1])));
-      const pick = (rolled.length > 1 && rolled.find(fits)) || rolled[0] || found.find((f) => f.local === local) || found[0];
+      // special sources give crafted mods, so otherwise the usual ones come first
+      const likely = letter === 'm' ? rolled : rolled.filter((f) => Pool.rolls(base.index, f.id) === Pool.rolls(base.index, rolled[0].id));
+      const pick = (likely.length > 1 && likely.find(fits)) || rolled[0] || found.find((f) => f.local === local) || found[0];
       const used = nums.filter((_, k) => !((mask >> k) & 1)).map((m) => {
         const v = Number(m[1]) * sign, r = m[2] == null ? [v, v] : [Number(m[2]) * sign, Number(m[3]) * sign].sort((a, b) => a - b);
         return [v, ...r];
@@ -103,6 +110,7 @@ export function parseItem(text) {
       if (/^\(.*\)$/.test(raw)) continue; // reminder text
       const flag = FLAG_RE.exec(raw), line = raw.replace(FLAG_RE, '').replace(/ — (Unscalable Value|Неизменяемое значение)$/i, '');
       if (cur && !flag) { cur.lines.push(line); continue; }
+      if (!flag && SKILL.test(line)) { mods.push({ letter: 'k', tier: null, lines: [line], guess: true }); plain = false; continue; }
       if (!flag && advanced) continue;
       // without headers neighbouring lines may be one mod; an unmarked one could be any line of the item
       const letter = flag ? FLAG[flag[1]] : 'e', last = plain && mods.at(-1);

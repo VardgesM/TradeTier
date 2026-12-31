@@ -3,11 +3,16 @@ import { norm, tight, stripName } from '../content/detect.mjs';
 import { buildCombinedFamily } from '../content/affix.mjs';
 
 let P = null;
+let rest = { filters: {}, aliases: {} }; // filters no base rolls today (assets/filters.json), needed only to read items
 let byName = new Map();
 const cache = new Map();
 
-export function setPool(data) {
+export function setPool(data, others) {
   P = data;
+  if (others) {
+    rest = { filters: { ...others.filters }, aliases: others.aliases };
+    for (const [id, letters, en, ru, a = 0, b = 0] of others.options || []) for (const c of letters) rest.filters[c + id] = [en, ru, a, b];
+  }
   byName = new Map();
   cache.clear();
   P.bases.forEach((b) => { for (const n of [norm(b[0]), norm(b[1])]) if (!byName.has(n)) byName.set(n, b); });
@@ -96,22 +101,30 @@ export const runeNames = (i) => P.ladders[i].tiers.map((t) => t[2]);
 // A filter's wording in either language → stat numbers. The site can show English texts on
 // a localized page (its data is cached for a few minutes after switching languages).
 const unsigned = (s) => tight(s).replace(/\+#/g, '#'); // some filters are worded "+#%"
-export const idsOfText = (letter, text) => memo('texts', () => {
+const textIndex = ({ filters, aliases }) => {
   const m = new Map();
-  for (const [k, f] of Object.entries(P.filters)) for (const x of [f[0], f[1], ...(P.aliases[k] || [])]) {
+  for (const [k, f] of Object.entries(filters)) for (const x of [f[0], f[1], ...(aliases[k] || [])]) {
     const key = `${k[0]}|${unsigned(x)}`;
     if (!m.has(key)) m.set(key, new Set());
     m.get(key).add(k.slice(1));
   }
   return m;
-}).get(`${letter}|${unsigned(text)}`) || new Set();
+};
+const NONE = new Set();
+export const idsOfText = (letter, text) => memo('texts', () => textIndex(P)).get(`${letter}|${unsigned(text)}`) || NONE;
+// the same over all filters of the site
+export function idsOnItem(letter, text) {
+  const own = idsOfText(letter, text);
+  return own.size ? own : memo('texts-rest', () => textIndex(rest)).get(`${letter}|${unsigned(text)}`) || NONE;
+}
 
 // Every filter wording of an item's own mods, in both languages.
-export const wordings = () => memo('wordings', () => [...new Set(Object.entries(P.filters).filter(([k]) => k[0] !== 'p').flatMap(([k, f]) => [f[0], f[1], ...(P.aliases[k] || [])]))]);
+export const wordings = () => memo('wordings', () => [...new Set([P, rest].flatMap(({ filters, aliases }) =>
+  Object.entries(filters).filter(([k]) => k[0] !== 'p').flatMap(([k, f]) => [f[0], f[1], ...(aliases[k] || [])])))]);
 
 // A filter as the views use it, or null when we don't have it.
 export function filterFor(letter, id) {
-  const f = P.filters[letter + id];
+  const f = P.filters[letter + id] || rest.filters[letter + id];
   return f ? { id, letter, en: f[0], ru: f[1], pos: { en: f[2], ru: f[3] } } : null;
 }
 // Several filters can share a wording: prefer the one these bases roll.
@@ -119,7 +132,8 @@ export function bestId(ids, indexes = []) {
   const rolled = new Set(indexes.flatMap((p) => P.profiles[p].mods).map((i) => P.ladders[i].id));
   return [...ids].find((id) => rolled.has(id)) ?? [...ids][0] ?? null;
 }
-export const rolls = (index, id) => P.profiles[index].mods.some((i) => P.ladders[i].id === id);
+// 2: rolls by itself, 1: only from a special source (an essence, a rune…), 0: never
+export const rolls = (index, id) => Math.max(0, ...P.profiles[index].mods.filter((i) => P.ladders[i].id === id).map((i) => (P.ladders[i].kind === 's' ? 1 : 2)));
 // The ladder of a filter on the given bases; without bases, only if there is just one.
 export function ladderFor(indexes, ids, desecrated) {
   for (const p of indexes || []) { const f = familyOn(p, ids, desecrated); if (f) return f; }

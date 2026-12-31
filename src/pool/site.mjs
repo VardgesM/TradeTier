@@ -1,6 +1,6 @@
 /* Operates the site's own dropdowns, so the search stays an ordinary site search. */
 import { norm, tight, typesOfCategory } from '../content/detect.mjs';
-import { idsOfText } from './pool.mjs';
+import { idsOnItem } from './pool.mjs';
 import { readTitle, setNativeValue } from '../content/rows.mjs';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -35,7 +35,7 @@ export function openFilters() {
 }
 
 // how the site marks each kind of filter (class mutate-type-…) → our letter
-const LETTERS = { explicit: 'e', desecrated: 'd', fractured: 'f', crafted: 'm', implicit: 'i', enchant: 'h', rune: 'r', augment: 'r', pseudo: 'p' };
+const LETTERS = { explicit: 'e', desecrated: 'd', fractured: 'f', crafted: 'm', implicit: 'i', enchant: 'h', rune: 'r', augment: 'r', pseudo: 'p', skill: 'k' };
 const statRows = () => [...document.querySelectorAll('.filter.full-span')]
   .filter((r) => r.querySelector('input.minmax') && r.querySelector('.filter-title .mutate-type'));
 
@@ -93,7 +93,7 @@ export function selected() {
     const [min, max] = [...row.querySelectorAll('input.minmax')].map((i) => i.value);
     const control = row.querySelector('.poe2tf-control.is-set:not([hidden]) .poe2tf-label');
     return {
-      row, group: row.closest('.filter-group'), letter, text, ids: idsOfText(letter, text), label: row.querySelector('.mutate-type').textContent.trim(),
+      row, group: row.closest('.filter-group'), letter, text, ids: idsOnItem(letter, text), label: row.querySelector('.mutate-type').textContent.trim(),
       min: min || '', max: max || '', weight: row.querySelector('input.weight')?.value || '', tier: control?.textContent || '', off: !!row.querySelector('.toggle-btn.off'),
     };
   });

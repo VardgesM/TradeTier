@@ -1,0 +1,403 @@
+[
+ {
+  "base": "Pauascale Gloves",
+  "mods": [
+   [
+    "h",
+    22,
+    "#% increased Energy Shield"
+   ],
+   [
+    "r",
+    28,
+    "#% increased Armour, Evasion and Energy Shield"
+   ],
+   [
+    "r",
+    40,
+    "#% increased Life Cost Efficiency"
+   ],
+   [
+    "f",
+    100,
+    "#% increased Energy Shield"
+   ],
+   [
+    "e",
+    60,
+    "# to maximum Energy Shield (Local)"
+   ],
+   [
+    "e",
+    26,
+    "#% increased Critical Damage Bonus"
+   ],
+   [
+    "e",
+    44,
+    "#% to Lightning Resistance"
+   ],
+   [
+    "e",
+    60,
+    "#% increased effect of Socketed Augment Items"
+   ],
+   [
+    "e",
+    123,
+    "# to maximum Life"
+   ]
+  ],
+  "read": {
+   "lines": [
+    ["in ENTROPY CARESS fh)", ""],
+    ["4 GLOVES .", ""],
+    ["a QUALITY: +20% PT", ""],
+    ["ENERGY SHIELD: 276 .", ""],
+    ["4 REQUIRES: LEVEL 65, 56 NT", ""],
+    [". 22% INCREASED ENERGY SHIELD", "pale"],
+    ["28% INCREASED ARMOUR, EVASION AND ENERGY SHIELD", "pale"],
+    ["be 40% INCREASED LIFE COST EFFICIENCY", "pale"],
+    ["‘ 100% INCREASED ENERGY, SHIELD", "gold"],
+    ["= +60 TO MAXIMUM ENERGY SHIELD", ""],
+    ["es, 26% INCREASED CRITICAL DAMAGE BONUS", ""],
+    ["< +44% TO LIGHTNING RESISTANCE", ""],
+    ["aS 60% INCREASED EFFECT OF SOCKETED ITEMS i:", ""],
+    ["ft +123 TO MAXIMUM LIFE", ""],
+    ["= CORRUPTED )", ""]
+   ],
+   "head": [
+    "ENTROPY CARESS",
+    "PAUASCALE GLOVE",
+    "GLOVES"
+   ]
+  }
+ },
+ {
+  "base": "Overseer Tablet",
+  "mods": [
+   [
+    "i",
+    10,
+    "Empowers the Map Boss of a Map \n# use remaining"
+   ],
+   [
+    "e",
+    14,
+    "Monsters have #% increased Effectiveness"
+   ],
+   [
+    "e",
+    26,
+    "#% increased Gold found in this Area (Gold Piles)"
+   ],
+   [
+    "e",
+    null,
+    "Area contains an additional Strongbox"
+   ],
+   [
+    "e",
+    31,
+    "#% increased Quantity of Waystones found in Map"
+   ]
+  ],
+  "read": {
+   "lines": [
+    ["E Te ——— —————————— SSS sss ss sss SSS", ""],
+    ["(A, COSMIC INCITEMENT Ds", "gold"],
+    ["ee OVERSEER -PABL ET seer SSeS as", ""],
+    ["TABLET: ITEM LEVEL 81", ""],
+    ["IMPLICIT EMPOWERS THE MAP BOSS OF A MAP", ""],
+    ["10 USES REMAINING", ""],
+    ["ett aed meet", ""],
+    ["Nia MONSTERS HAVE) 14(10-15)% INCREASED EFFECTIVENESS T1", ""],
+    ["26(25-35)% INCREASED GOLD FOUND IN MAP 71", ""],
+    ["SUFFIX MAP CONTAINS AN ADDITIONAL STRONGBOX — UNSCALABLE VALUE 71", ""],
+    ["31(30-40)% INCREASED QUANTITY OF WAYSTONES FOUND IN MAP 1", ""],
+    ["CAN BE USED IN A PERSONAL MAP DEVICE TO ADD", ""],
+    ["MODIFIERS TO A MAP.", ""],
+    ["14x G33 VAAL ORB", ""],
+    ["%, 13,009", ""]
+   ],
+   "head": ["COSMIC INCITEMENT", "OVERSEER TABLET"]
+  }
+ },
+ {
+  "base": null,
+  "mods": [
+   [
+    "r",
+    36,
+    "#% increased Physical Damage"
+   ],
+   [
+    "f",
+    4.3,
+    "#% to Critical Hit Chance"
+   ],
+   [
+    "e",
+    28.5,
+    "Adds # to # Physical Damage"
+   ],
+   [
+    "e",
+    96.5,
+    "Adds # to # Cold Damage"
+   ],
+   [
+    "e",
+    3,
+    "# to Level of all Attack Skills"
+   ],
+   [
+    "e",
+    2,
+    "#% chance to gain Onslaught on Killing Hits with this Weapon"
+   ],
+   [
+    "e",
+    82,
+    "#% increased Physical Damage"
+   ]
+  ],
+  "read": {
+   "lines": [
+    ["Bow", ""],
+    ["PHYSICAL DAMAGE: 157-272", ""],
+    ["COLD DAMAGE: 78-115", ""],
+    ["CRITICAL HIT CHANCE: 9,30%", ""],
+    ["ATTACKS PER SECOND: 1.20", ""],
+    ["REQUIRES: LEVEL 77, 163 DEX", ""],
+    ["36% INCREASED PHYSICAL DAMAGE", "pale"],
+    ["+4.3% TO CRITICAL HIT CHANCE", "gold"],
+    ["ADDS 16 TO 41 PHYSICAL DAMAGE", ""],
+    ["ADDS 78 TO 115 COLD DAMAGE", ""],
+    ["+3 TO LEVEL OF ALL ATTACK SKILLS", ""],
+    ["2% CHANCE TO GAIN ONSLAUGHT ON KILLING HITS WITH THIS WEAPON", ""],
+    ["82% INCREASED PHYSICAL DAMAGE", ""],
+    ["ASKING PRICE:", ""],
+    ["22x DIVINE ORB", ""]
+   ],
+   "head": ["% %", "ip BOW: ia /"]
+  }
+ },
+ {
+  "base": "Ruby Ring",
+  "mods": [
+   [
+    "i",
+    23,
+    "#% to Fire Resistance"
+   ],
+   [
+    "e",
+    23,
+    "#% increased Rarity of Items found"
+   ],
+   [
+    "e",
+    104,
+    "# to maximum Mana"
+   ],
+   [
+    "e",
+    21,
+    "#% increased Cast Speed"
+   ]
+  ],
+  "read": {
+   "lines": [
+    ["Le AE LNT SEs -", "gold"],
+    ["VA, OBLIVION TURN Bs ;", "gold"],
+    ["NGa RUBY RING BI", "gold"],
+    ["RING:-ITEM LEVEL 81 ‘", ""],
+    ["REQUIRES; LEVEL 64 ;", ""],
+    ["+23(20-30)% TO FIRE RESISTANCE ! :", ""],
+    ["23(23-25)% INCREASED RARITY OF ITEMS FOUND Ti", ""],
+    ["+104(90-104) TO MAXIMUM MANA T5", ""],
+    ["21(21-24)% INCREASED CAST SPEED T1)))", ""],
+    ["Were", ""]
+   ],
+   "head": ["OBLIVION TURN", "BERUBY RING ee"]
+  }
+ },
+ {
+  "base": "Keth Raiment",
+  "mods": [
+   [
+    "e",
+    45,
+    "#% increased Mana Regeneration Rate"
+   ],
+   [
+    "e",
+    68,
+    "# to maximum Life"
+   ],
+   [
+    "e",
+    114,
+    "#% increased Energy Shield"
+   ],
+   [
+    "e",
+    20,
+    "# to maximum Energy Shield (Local)"
+   ],
+   [
+    "e",
+    40,
+    "#% to Cold Resistance"
+   ],
+   [
+    "e",
+    227,
+    "# to Stun Threshold"
+   ]
+  ],
+  "read": {
+   "lines": [
+    ["‚ д 8 Скорбная кожа В.", ""],
+    ["5% ЗЫ Мастерское кетское одеяние $", ""],
+    ["в Нательный доспех: Уровень предмета: 75 <", ""],
+    ["7 дцаа | Энергетический щит: 370 ыы", ""],
+    ["А Требуется: Уровень 70, 157 Инт ,", ""],
+    ["И. 45(40-50)% повышение скорости регенерации маны", ""],
+    ["с ичииии Е 5", ""],
+    ["1 ) ’\\ +68(60-69) к максимуму здоровья", ""],
+    ["№ 5-^ 82(80-91)% увеличение энергетического щита х", ""],
+    ["+20(17-20) к максимуму энергетического щита", ""],
+    ["| 52 иззиь 32(27-32)% увеличение энергетического щита к", ""],
+    ["| СТАТ Сравнить +40(36-40)% к сопротивлению холоду |", ""],
+    ["ИКРУ +227(207-253) к порогу оглушения я", ""]
+   ],
+   "head": ["Скорбная кожа", "Мастерское кетское одеяние"]
+  }
+ },
+ {
+  "base": "Ruby Ring",
+  "mods": [
+   [
+    "i",
+    20,
+    "#% to Fire Resistance"
+   ],
+   [
+    "e",
+    89,
+    "# to maximum Life"
+   ],
+   [
+    "e",
+    217,
+    "# to Evasion Rating"
+   ],
+   [
+    "e",
+    37,
+    "#% to Fire Resistance"
+   ],
+   [
+    "e",
+    6,
+    "# to Intelligence"
+   ],
+   [
+    "m",
+    24,
+    "#% to Lightning Resistance"
+   ]
+  ],
+  "read": {
+   "lines": [
+    [": ae", "gold"],
+    [", MORBID FINGER BS aN", ""],
+    ["Re eS RUBYERINGE sel al ns", ""],
+    ["RING: ITEM LEVEL 79", ""],
+    ["REQUIRES:-LEVEL 56", ""],
+    ["i +20(20-30)% TO FIRE RESISTANCE", ""],
+    ["PREFIX +89(85-99) TO MAXIMUM LIFE T2", ""],
+    ["+217(203-233) TO EVASION RATING 71", ""],
+    [": +37(36-40)% TO FIRE RESISTANCE E", ""],
+    ["+6(5-8) TO INTELLIGENCE 18", ""],
+    ["+24(21-25)% TO LIGHTNING RESISTANCE Ue", "pale"]
+   ],
+   "head": [
+    "AAnmppin Ciaicecnp"
+   ]
+  }
+ },
+ {
+  "base": "Sandsworn Sandals",
+  "mods": [
+   [
+    "r",
+    20,
+    "#% to Fire Resistance"
+   ],
+   [
+    "r",
+    20,
+    "#% increased Armour, Evasion and Energy Shield"
+   ],
+   [
+    "e",
+    125,
+    "#% increased Energy Shield"
+   ],
+   [
+    "e",
+    89,
+    "# to maximum Mana"
+   ],
+   [
+    "e",
+    43,
+    "#% to Fire Resistance"
+   ],
+   [
+    "e",
+    19,
+    "#% to Cold Resistance"
+   ],
+   [
+    "e",
+    3.7,
+    "# Life Regeneration per second"
+   ],
+   [
+    "e",
+    81,
+    "# to Stun Threshold"
+   ]
+  ],
+  "read": {
+   "lines": [
+    ["Va RAGE LEAGUE a)\\", "gold"],
+    ["Ne 3 SANDSWORN SANDALS ® y)", "gold"],
+    ["Boots", ""],
+    ["QUALITY: +20% Fy", ""],
+    ["ENERGY SHIELD: 220", ""],
+    ["ITEM LEVEL: 83", ""],
+    ["REQUIRES LEVEL 75, 131 INT", ""],
+    ["+20% TO FIRE RESISTANCE", "pale"],
+    ["20% INCREASED ARMOUR, EVASION AND ENERGY SHIELD", "pale"],
+    ["P2+P1 125% INCREASED ENERGY SHIELD", ""],
+    ["P3 +89 TO MAXIMUM MANA", ""],
+    ["$1 +43% TO FIRE RESISTANCE", ""],
+    ["S6 +19% TO COLD RESISTANCE", ""],
+    ["S6 3.7 LIFE REGENERATION PER SECOND", ""],
+    ["P2 +81 TO STUN THRESHOLD", ""],
+    ["CORRUPTED", ""],
+    ["ENERGY SHIELD: 220", ""]
+   ],
+   "head": [
+    "A RAGE LEAGUE",
+    "SANDSWORN SANDAI",
+    "BooTs"
+   ]
+  }
+ }
+]
