@@ -44,6 +44,12 @@
 /* roll quality: neutral gray — a footnote, not a verdict */
 .poe2tf-badge-q { color: #9a9382; }
 
+/* free affix slots: a quiet line under the item's mods, in the site's prefix/suffix colors */
+.poe2tf-slots { margin-top: 4px; font-size: 0.86em; line-height: 1.4; text-align: center; color: #9a9382; user-select: none; }
+.poe2tf-slots b { margin-left: 0.5em; font-weight: normal; }
+.poe2tf-slots-p { color: #e0706b; }
+.poe2tf-slots-s { color: #8fb8e6; }
+
 /* ── on/off toggle + ⓘ legend (default ON) ───────────────────────────────────
    Wrapper holds the button + legend and is the positioned element.
    Primary: docked inline in the search-controls row, beside "Clear" (.is-docked).

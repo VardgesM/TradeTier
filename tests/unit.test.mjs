@@ -7,6 +7,7 @@ import { templateToRegex, readRolls, parseLabels, parseRanges, sumLabelRanges, r
 import { computeFilter, computeAllTiers, computeThresholds } from '../src/tiers/compute.mjs';
 import { isAffixSplit, buildCombinedFamily } from '../src/content/affix.mjs';
 import { judge } from '../src/content/results.mjs';
+import { freeSlots } from '../src/content/slots.mjs';
 import { detectLang, _strings } from '../src/i18n.mjs';
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url)));
@@ -129,4 +130,28 @@ test('language detection and complete translations', () => {
   assert.equal(detectLang('pathofexile2.com', '/trade', 'en', '+ Add Stat Filter'), 'en');
   assert.equal(detectLang('pathofexile2.com', '/trade', '', '+ Добавить фильтр свойств'), 'ru');
   assert.deepEqual(Object.keys(_strings.ru), Object.keys(_strings.en));
+});
+
+test('free affix slots', () => {
+  const L = (label, name) => ({ label, name });
+  const rare = (lines, more) => freeSlots({ rarity: 'rare', cls: 'ring', lines, ...more });
+  const p = L('P6 [12—14]', 'Impure (≥8)'), s = L('S3 [6—10]', 'of Plunder (≥3)');
+  assert.deepEqual(rare([p, L('P2 [100—119]', 'Rotund (≥46)'), s, L('S1 [21—27]', 'of Siphoning (≥56)')]), { P: 1, S: 1 });
+  assert.deepEqual(rare([p, p, s]), { P: 2, S: 2 }, 'a hybrid mod takes two lines');
+  assert.deepEqual(rare([L('P2 [20—25] + S2 [18—22]', "Hoarder's (≥47) + of Raiding (≥40)")]), { P: 2, S: 2 }, 'two mods in one line');
+  assert.deepEqual(rare([p, L('P6 [1—5] + P1 [9—12]', 'Impure (≥8) + Pure (≥70)')]), { P: 1, S: 3 }, 'half of a hybrid summed with another mod');
+  assert.deepEqual(rare([p], { cls: 'jewel' }), { P: 1, S: 2 });
+  assert.deepEqual(rare([p], { allowed: { P: -1, S: 1 } }), { P: 1, S: 4 });
+  assert.deepEqual(freeSlots({ rarity: 'magic', cls: 'charm', lines: [s] }), { P: 1, S: 0 });
+  // Russian prefixes have no names
+  const ru = L('P4 [20—25]', '(≥33)'), own = { isOwn: () => true };
+  assert.deepEqual(rare([ru, ru]), { P: 2, S: 3 });
+  assert.deepEqual(rare([ru, ru], own), { P: 1, S: 3 });
+  assert.deepEqual(rare([L('P1 [8—12]', ''), L('P1 [8—12]', '')], { cls: 'jewel' }), { P: 0, S: 2 });
+  assert.equal(rare([ru, ru, ru]), null);
+  for (const bad of [
+    rare([]), rare([p, L('', 'Unrevealed')]), rare([p, L('[5—9]', 'X')]), rare([L('P1 [5] + S2 [6]', 'one name')]), rare([p], { cls: null }), rare([p], { cls: 'tablet' }),
+    rare([p], { allowed: { P: NaN } }), freeSlots({ rarity: 'unique', cls: 'ring', lines: [p] }),
+    rare([1, 2, 3, 4].map((n) => L(`P${n}`, `n${n}`))),
+  ]) assert.equal(bad, null);
 });

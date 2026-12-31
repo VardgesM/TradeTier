@@ -134,6 +134,10 @@ export function bestId(ids, indexes = []) {
 }
 // 2: rolls by itself, 1: only from a special source (an essence, a rune…), 0: never
 export const rolls = (index, id) => Math.max(0, ...P.profiles[index].mods.filter((i) => P.ladders[i].id === id).map((i) => (P.ladders[i].kind === 's' ? 1 : 2)));
+// Whether a base rolls this very tier as a mod of its own, not as a part of a hybrid one.
+export const isOwnMod = (index, id, affix, ranges, level) => P.profiles[index].mods.map((i) => P.ladders[i])
+  .some((l) => l.id === id && l.affix === affix && !l.hybrid
+    && l.tiers.some(([ilvl, r]) => Math.max(1, ilvl) === level && JSON.stringify(r) === JSON.stringify(ranges)));
 // The ladder of a filter on the given bases; without bases, only if there is just one.
 export function ladderFor(indexes, ids, desecrated) {
   for (const p of indexes || []) { const f = familyOn(p, ids, desecrated); if (f) return f; }

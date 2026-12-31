@@ -11,6 +11,8 @@ import {
   templateToRegex, readRolls, parseLabels, sumLabelRanges, rollValue, rollPercentile, quality,
 } from './detect-tier.mjs';
 import { statNumber } from './stat-index.mjs';
+import { freeSlots, ALLOWED } from './slots.mjs';
+import { baseInText, profile, isOwnMod } from '../pool/pool.mjs';
 import { t, getLang } from '../i18n.mjs';
 
 const NS = 'poe2tf';
@@ -34,6 +36,7 @@ let timer = null;
 
 function clearAll() {
   document.querySelectorAll(`.${NS}-badge`).forEach((b) => b.remove());
+  document.querySelectorAll(`.${NS}-slots`).forEach((b) => b.remove());
   document.querySelectorAll(`.${NS}-host`).forEach((l) => l.classList.remove(`${NS}-host`));
 }
 
@@ -76,11 +79,53 @@ export function judge(sel, text, labels) {
   return { off: labels[0].tier > sel.tier, tier: `${t('T')}${labels[0].tier}`, q };
 }
 
+// The item's base by its name; names repeat on every pass over the results.
+const bases = new Map();
+function baseOf(name) {
+  if (!bases.has(name)) bases.set(name, baseInText(name));
+  return bases.get(name);
+}
+
+const AFFIXES = ['explicit', 'fractured', 'desecrated', 'crafted', 'mutated', 'veiled'].map((k) => `.item-mod--${k}`).join(', ');
+// "Corrupted", "Mirrored", "Unidentified"… are lines without a class; of these only a split item can be crafted.
+const canCraft = (popup) => [...popup.querySelectorAll('.item-popup__content > div:not([class]) > .lc')]
+  .every((e) => /^(split|раздел)/i.test(squish(e.textContent)));
+
+function addSlots(row) {
+  const popup = row.querySelector('.item-popup--rare, .item-popup--magic');
+  if (!popup || !canCraft(popup)) return;
+  const base = baseOf(squish([...popup.querySelectorAll('.item-popup__header-line')].pop()?.textContent));
+  if (!base) return;
+  const mods = [...popup.querySelectorAll(AFFIXES)];
+  const allowed = {};
+  for (const e of popup.querySelectorAll('.item-mod [data-field]')) {
+    const side = ALLOWED[statNumber(e.getAttribute('data-field'))];
+    if (side) allowed[side] = (allowed[side] || 0) + (readRolls(squish(e.textContent), [], 1)?.[0] ?? NaN);
+  }
+  const free = freeSlots({
+    rarity: popup.classList.contains('item-popup--rare') ? 'rare' : 'magic',
+    cls: profile(base[2]).cls,
+    isOwn: (id, side, ranges, level) => isOwnMod(base[2], id, side === 'P' ? 'prefix' : 'suffix', ranges, level),
+    lines: mods.map((m) => ({ id: statNumber(m.querySelector('[data-field]')?.getAttribute('data-field')), label: squish(m.querySelector('.lc.l')?.textContent), name: squish(m.querySelector('.lc.r')?.textContent) })),
+    allowed,
+  });
+  if (!free) return;
+  const tag = mk('div', `${NS}-slots`);
+  if (free.P || free.S) {
+    tag.append(`${t('slotsFree')} `, ...[['P', 'slotsP'], ['S', 'slotsS']].filter(([k]) => free[k])
+      .map(([k, key]) => mk('b', `${NS}-slots-${k.toLowerCase()}`, t(key, { n: free[k] }))));
+  } else tag.textContent = t('slotsNone');
+  tag.title = t('slotsTip');
+  mods[mods.length - 1].after(tag);
+}
+
 function annotate() {
   const sels = getSelections();
-  updateToggle(sels.length > 0);
+  updateToggle();
   clearAll();
-  if (!enabled || !sels.length) return;
+  if (!enabled) return;
+  document.querySelectorAll(ROWS).forEach(addSlots);
+  if (!sels.length) return;
   const compiled = sels.map((s) => ({ ...s, regexes: [...s.templates].map(templateToRegex) }));
 
   for (const line of document.querySelectorAll(ROWS.split(', ').map((r) => `${r} :is(${LINES})`).join(', '))) {
@@ -125,6 +170,7 @@ function buildLegend() {
   row(`${NS}-lg-off`, `▼ ≈${t('T')}2`, 'legendOff');
   row(`${NS}-lg-q`, `·${t('low')} ·${t('mid')} ·${t('high')}`, 'legendQ');
   row(`${NS}-lg-on`, '✓ 82%', 'legendPct');
+  row(`${NS}-lg-q`, t('slotsFree'), 'legendSlots');
   info.appendChild(tip);
   return info;
 }
@@ -153,7 +199,7 @@ function buildToggle() {
   wrapEl.append(toggleEl, buildLegend());
 }
 
-function updateToggle(hasPick) {
+function updateToggle() {
   if (!wrapEl || wrapLang !== getLang()) buildToggle();
   // Next to the site's "Clear" button, or floating if the layout has changed
   const anchor = document.querySelector('.controls .clear-btn, .clear-btn');
@@ -161,7 +207,7 @@ function updateToggle(hasPick) {
   if (anchor) {
     if (wrapEl.nextElementSibling !== anchor) anchor.before(wrapEl);
   } else if (wrapEl.parentElement !== document.body) document.body.appendChild(wrapEl);
-  wrapEl.hidden = !(hasPick && document.querySelector(ROWS));
+  wrapEl.hidden = !document.querySelector(ROWS);
 }
 
 export function initResults() {
