@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_name__",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "__MSG_description__",
   "default_locale": "en",
   "homepage_url": "https://github.com/VardgesM/TradeTier",
@@ -10,6 +10,7 @@
     "gecko": { "id": "tradetier@local", "data_collection_permissions": { "required": ["none"] } }
   },
   "permissions": ["storage"],
+  "content_security_policy": { "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'" },
   "content_scripts": [
     {
       "matches": [

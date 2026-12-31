@@ -1,6 +1,6 @@
 # Privacy policy / Политика конфиденциальности
 
-Last updated / Обновлено: 2026-12-28
+Last updated / Обновлено: 2026-12-31
 
 ## English
 
@@ -8,7 +8,7 @@ TradeTier is a browser extension for the Path of Exile 2 trade site.
 
 **We do not collect, transmit, sell or share any data.** The extension has no server, analytics, ads or accounts.
 
-**What it reads.** On the trade site pages it reads the search filters and the listed items, to show tiers and possible affixes. This happens inside your browser.
+**What it reads.** On the trade site pages it reads the search filters and the listed items, to show tiers and possible affixes. This happens inside your browser. If you paste or choose an item's text or picture, it is read on your computer too: it is neither stored nor sent anywhere.
 
 **What it stores.** The following stays in your browser's local extension storage (`chrome.storage.local`):
 
@@ -30,7 +30,7 @@ TradeTier — расширение браузера для торгового с
 
 **Мы не собираем, не передаём, не продаём и не раскрываем никакие данные.** У расширения нет сервера, аналитики, рекламы и учётных записей.
 
-**Что оно читает.** На страницах торгового сайта: фильтры поиска и найденные предметы, чтобы показать тиры и возможные аффиксы. Всё происходит внутри браузера.
+**Что оно читает.** На страницах торгового сайта: фильтры поиска и найденные предметы, чтобы показать тиры и возможные аффиксы. Всё происходит внутри браузера. Текст или картинка предмета, которые вы вставили или выбрали, тоже читаются на вашем компьютере: они не сохраняются и никуда не отправляются.
 
 **Что оно хранит.** Только в локальном хранилище расширения в вашем браузере (`chrome.storage.local`):
 

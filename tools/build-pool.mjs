@@ -47,6 +47,12 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
   // trade filters by wording within a group, and per filter: its text and position among same-worded ones
   const byKey = {};
   const filters = {}; // "e123" (group letter + stat number) → [enText, ruText, enPosition, ruPosition]
+  // other wordings of a filter: "e123" → texts. The site has several for some, and the game's own can differ.
+  const aliases = {};
+  const alias = (key, text) => {
+    const same = (t) => norm(t).replace(/ /g, '') === norm(text).replace(/ /g, '');
+    if (!filters[key].slice(0, 2).some(same) && !aliases[key]?.some(same)) (aliases[key] ??= []).push(text);
+  };
   LANGS.forEach((lang, li) => {
     for (const g of read(`${lang}-stats`).result) {
       const letter = GROUPS[g.id];
@@ -57,7 +63,10 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
         const pos = seen.get(text) ?? 0;
         seen.set(text, pos + 1);
         const f = (filters[letter + id] ??= ['', '', 0, 0]);
-        if (f[li]) continue; // stats with several options share a number
+        if (f[li]) { // stats with several options share a number
+          if (!e.id.includes('|') && letter !== 'p') alias(letter + id, e.text.trim());
+          continue;
+        }
         f[li] = e.text.trim(); f[li + 2] = pos; // line breaks and double spaces kept: the site's search needs them
         if (lang === 'en') {
           const plain = text.replace(/ \(Local\)$/, ''), k = keyOf(plain);
@@ -70,8 +79,18 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
 
   let unmatched = 0;
   // Mod text + internal stat names → [{ id, ranges }] for the filters of one group.
-  function parse(text, statNames, letter, { bare = false, label = '' } = {}) {
+  function parse(text, statNames, letter, { bare = false, label = '', ru = null } = {}) {
     const hashes = hashesOf(statNames), parts = [];
+    // Worded differently on the site: found by the stat's number alone, and the game's wordings are kept.
+    const byNumber = (line, ruLine) => {
+      const id = ru != null && [...hashes].find((x) => filters[letter + x]);
+      if (!id) return null;
+      // "20% reduced" is -20 in an "increased" filter; the reader of items turns such words around itself
+      const negate = /\b(reduced|less|slower)\b/i.test(line) && /\b(increased|more|faster)\b/i.test(filters[letter + id][0]);
+      for (const t of [line, ruLine]) if (t && !negate) alias(letter + id, t.replace(new RegExp(NUM, 'g'), '#'));
+      return { id, ranges: (line.match(new RegExp(NUM, 'g')) || []).map((x) => range(x, negate)) };
+    };
+    const ruLines = (ru || '').split('\n').map(clean);
     const one = (line) => {
       for (const [l, neg] of [[line, false], [line.replace(/\breduced\b/i, 'increased'), true], [line.replace(/\bless\b/i, 'more'), true]]) {
         if (neg && l === line) continue;
@@ -82,10 +101,10 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
       }
       return null;
     };
-    const lines = text.split('\n').map(clean), whole = lines.length > 1 && one(lines.join(' '));
+    const lines = text.split('\n').map(clean), whole = lines.length > 1 && (one(lines.join(' ')) || byNumber(lines.join(' '), ruLines.join(' ')));
     if (whole) return [whole];
     for (const line of lines) {
-      const part = one(line);
+      const part = one(line) || (lines.length === 1 && byNumber(line, ruLines.join(' ')));
       if (part) parts.push(part);
       else if (/\d/.test(line)) { unmatched++; if (process.env.VERBOSE) console.log('  ?', label, '|', line); }
     }
@@ -95,7 +114,7 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
   const parsed = [], corrupted = [];
   for (const mod of read('mods')) {
     const isCorrupted = mod.affix === 'corrupted';
-    const parts = parse(mod.text, mod.stats, isCorrupted ? 'h' : 'e', { bare: isCorrupted, label: mod.type });
+    const parts = parse(mod.text, mod.stats, isCorrupted ? 'h' : 'e', { bare: isCorrupted, label: mod.type, ru: mod.ru });
     if (parts.length) (isCorrupted ? corrupted : parsed).push({ ...mod, parts, hybrid: mod.text.includes('\n') });
   }
 
@@ -111,7 +130,7 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
     const tags = new Set(base.tags), groups = new Map();
     for (const mod of parsed) {
       const des = mod.domain === 'desecrated';
-      if (!(des ? base.domain !== 'flask' : mod.domain === base.domain) || !spawns(mod, tags)) continue;
+      if (!(des ? !['flask', 'tablet'].includes(base.domain) : mod.domain === base.domain) || !spawns(mod, tags)) continue;
       for (const p of mod.parts) {
         // only filters the site offers for that kind of mod
         const kind = des && filters[`d${p.id}`] ? 'd' : 'n';
@@ -129,6 +148,7 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
       const [tk, tiers] = [...types].sort((a, b) => a[0][0] - b[0][0] || b[1].length - a[1].length)[0];
       const n = tiers[0][1].length;
       if (n > 2 || tiers.some((t) => t[1].length !== n)) continue;
+      if (!n) { out.push(intern({ id, affix, kind, tiers: [] })); continue; } // "Map contains an additional Shrine"
       const inv = tiers.every((t) => t[1].every((r) => r[1] < 0));
       const uniq = [...new Map(tiers.map((t) => [JSON.stringify(t[1]), t])).values()];
       uniq.sort((a, b) => (sum(b[1]) - sum(a[1])) * (inv ? -1 : 1) || b[0] - a[0]);
@@ -173,7 +193,7 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
     ].sort((a, b) => a - b);
   };
   const implicitsOf = (base) => collect('i', (base.implicits || []).map((k) => implicits[k]).filter(Boolean)
-    .map((m) => ({ parts: parse(m.text, m.stats, 'i', { bare: true, label: base.name }), level: 0 })));
+    .map((m) => ({ parts: parse(m.text, m.stats, 'i', { bare: true, label: base.name, ru: m.ru }), level: 0 })));
 
   // Bases with the same possible mods share a profile.
   const profiles = [], profIdx = new Map(), baseNames = [], seenNames = new Set();
@@ -210,5 +230,6 @@ export function buildPool({ read, LANGS, CLASS, norm, statNumber, stats, bases }
   // An affix can also be searched as fractured, desecrated or crafted, where the site has that filter.
   const used = new Set(ladders.flatMap((l) => ('ihr'.includes(l.kind) ? [l.kind] : ['e', 'd', 'f', 'm']).map((g) => g + l.id)));
   console.log(`pool: ${parsed.length} game mods, ${corrupted.length} corruptions, ${runes.length} rune effects, ${unmatched} lines without a trade filter`);
-  return { filters: Object.fromEntries(Object.entries(filters).filter(([k]) => used.has(k) || k[0] === 'p')), ladders, profiles, bases: baseNames };
+  return { filters: Object.fromEntries(Object.entries(filters).filter(([k]) => used.has(k) || k[0] === 'p')),
+    aliases: Object.fromEntries(Object.entries(aliases).filter(([k]) => used.has(k))), ladders, profiles, bases: baseNames };
 }

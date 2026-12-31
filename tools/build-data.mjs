@@ -21,7 +21,7 @@ const CLASS = {
   Helmet: 'helmet', 'Body Armour': 'body-armour', Gloves: 'gloves', Boots: 'boots', Quiver: 'quiver',
   TowerShield: 'shield', Targe: 'shield', CrestShield: 'shield', Shield: 'shield', Buckler: 'buckler', Focus: 'focus',
   Amulet: 'amulet', Ring: 'ring', Belt: 'belt', Jewel: 'jewel', LifeFlask: 'life-flask', ManaFlask: 'mana-flask',
-  UtilityFlask: 'charm',
+  UtilityFlask: 'charm', TowerAugmentation: 'tablet',
 };
 const M1 = ['claw', 'dagger', 'one-hand-sword', 'one-hand-axe', 'one-hand-mace', 'spear', 'flail'];
 const M2 = ['two-hand-sword', 'two-hand-axe', 'two-hand-mace', 'quarterstaff', 'talisman'];
@@ -41,7 +41,7 @@ const CATEGORY = {
   'armour.crestshield': ['shield'], 'armour.focus': ['focus'], 'armour.buckler': ['buckler'],
   accessory: ['amulet', 'belt', 'ring'], 'accessory.amulet': ['amulet'], 'accessory.belt': ['belt'], 'accessory.ring': ['ring'],
   jewel: ['jewel'], flask: ['life-flask', 'mana-flask', 'charm'], 'flask.life': ['life-flask'],
-  'flask.mana': ['mana-flask'], 'flask.charm': ['charm'],
+  'flask.mana': ['mana-flask'], 'flask.charm': ['charm'], 'map.tablet': ['tablet'],
 };
 
 const texts = {}; // stat number → every EN/RU wording across explicit/fractured/desecrated
@@ -63,7 +63,7 @@ for (const lang of LANGS) {
   for (const b of Object.values(read(`${lang}-bases`))) if (CLASS[b.item_class]) byName.set(norm(b.name), CLASS[b.item_class]);
   for (const g of read(`${lang}-items`).result) {
     if (!['accessory', 'armour', 'weapon', 'flask', 'jewel'].includes(g.id)) {
-      for (const e of g.entries) bases[norm(e.type)] ??= 'other'; // tablets, relics…: no tiers
+      for (const e of g.entries) bases[norm(e.type)] ??= byName.get(norm(e.type)) || 'other'; // waystones, relics…: no tiers
       continue;
     }
     for (const e of g.entries) {
@@ -110,6 +110,7 @@ for (const cls of new Set(pool.profiles.map((p) => p.cls))) {
   const rank = (l) => (l.kind === 'd' ? 0 : 2) + (l.hybrid ? 0 : 1);
   for (const p of pool.profiles.filter((x) => x.cls === cls)) for (const i of p.mods) {
     const l = pool.ladders[i], k = `${l.id}|${l.affix}`;
+    if (!l.tiers.length) continue;
     if (!best.has(k) || rank(l) > rank(best.get(k))) best.set(k, l);
   }
   for (const l of best.values()) {

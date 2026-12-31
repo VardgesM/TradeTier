@@ -3,14 +3,16 @@ import { t, getLang, typeName } from '../i18n.mjs';
 import { detectTypes } from '../content/detect.mjs';
 import * as Site from './site.mjs';
 import { parseItem } from './item.mjs';
+import { itemFromPicture } from './picture.mjs';
+import { readPicture } from '../ocr/client.mjs';
 
 export function createItemView({ h, toast, run, langs, choose, target, redraw, close }) {
-  let item = null, scope = 'base', by = 'tier', need = 'all', some = 1, clear = true, box = null;
+  let item = null, scope = 'base', by = 'tier', need = 'all', some = 1, clear = true, box = null, busy = false, missed = null; // missed: lines of a picture we couldn't match
 
   function load(text) {
     const next = parseItem(text);
     if (!next) return false;
-    item = next;
+    item = next; missed = null;
     scope = item.unique ? 'item' : item.base ? 'base' : 'keep';
     need = 'all';
     // a unique item is found by its name; runes and implicits are rarely what one looks for
@@ -18,6 +20,27 @@ export function createItemView({ h, toast, run, langs, choose, target, redraw, c
     some = Math.max(1, item.mods.filter((m) => m.on).length - 1);
     return true;
   }
+
+  // The game may be in another language than the site, so the other one is tried when little is found.
+  async function loadPicture(blob) {
+    if (busy) return;
+    busy = true; item = null; redraw();
+    try {
+      const order = getLang() === 'ru' ? ['ru', 'en'] : ['en', 'ru'];
+      let best = null;
+      for (const lang of order) {
+        const got = itemFromPicture(await readPicture(blob, lang));
+        if (got && (!best || got.found > best.found)) best = got;
+        if (best?.found >= 2) break;
+      }
+      busy = false;
+      if (best && load(best.text)) { missed = best.missed; toast(t('pcDone', { n: item.mods.length })); } else toast(t('pcNone'));
+    } catch (e) {
+      console.error('[TradeTier] picture:', e);
+      toast(t('pcFail'));
+    } finally { busy = false; redraw(); }
+  }
+
   const valueOf = (m) => m.own ?? (by === 'tier' ? m.floor : m.value) ?? '';
 
   // Mods outside our data are looked up on the site by their wording.
@@ -60,7 +83,7 @@ export function createItemView({ h, toast, run, langs, choose, target, redraw, c
 
   function modRow(m) {
     const kind = m.letter === 'e' ? null : h('small', {}, ` ${t(`kind_${m.letter}`).toLowerCase()}`);
-    return h('label', { class: `itmod${m.filter ? '' : ' no'}`, title: m.filter ? m.text : t('itNoFilter') },
+    return h('label', { class: `itmod${m.filter ? '' : ' no'}${missed && m.odd ? ' odd' : ''}`, title: !m.filter ? t('itNoFilter') : missed && m.odd ? t('pcOdd') : m.text },
       h('input', { type: 'checkbox', checked: m.on, onchange: (e) => { m.on = e.target.checked; redraw(); } }),
       h('b', {}, m.tiers.map((n) => t('T') + n).join('+')),
       h('span', { class: 'x' }, m.filter ? m.filter[getLang()] : m.text, kind),
@@ -71,12 +94,16 @@ export function createItemView({ h, toast, run, langs, choose, target, redraw, c
   function render() {
     if (!item) {
       box = h('textarea', { class: 'field paste', placeholder: t('itHint'), 'aria-label': t('itOpen') });
-      return [h('div', { class: 'box' }, box)];
+      const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: (e) => { if (e.target.files[0]) loadPicture(e.target.files[0]); } });
+      return [h('div', { class: 'box' }, busy ? h('div', { class: 'empty', role: 'status' }, t('pcBusy')) : box,
+        h('button', { type: 'button', class: 'pic', disabled: busy, onclick: () => file.click() }, t('pcOpen')), file,
+        h('div', { class: 'dim' }, t('pcHint')))];
     }
     const b = item.base, count = item.mods.filter((m) => m.on).length;
     return [
       h('h4', { class: 'with-btn' }, h('span', {}, item.name),
         h('button', { type: 'button', class: 'shift', onclick: () => { item = null; redraw(); box.focus(); } }, t('itOther'))),
+      missed && h('div', { class: 'note' }, t('pcCheck'), ...missed.map((l) => h('div', { class: 'dim' }, t('pcMissed', { text: l })))),
       ...item.mods.map(modRow),
       h('div', { class: 'box' },
         b && options(t('itFor'), [item.unique && ['item', t('itThis')], ['base', t('itBase')], ['class', t('itClass', { name: typeName(b.cls) })], ['keep', t('itKeep')]], scope, (k) => { scope = k; }),
@@ -86,7 +113,7 @@ export function createItemView({ h, toast, run, langs, choose, target, redraw, c
             onchange: (e) => { some = Math.max(1, Number(e.target.value) || 1); need = 'some'; redraw(); } }), h('span', { class: 'dim' }, `/ ${count}`)),
         h('label', {}, h('input', { type: 'checkbox', checked: clear, onchange: (e) => { clear = e.target.checked; } }), t('itClear')),
         h('button', { type: 'button', class: 'go', disabled: !count && scope === 'keep', onclick: apply }, t('itGo'))),
-    ];
+    ].filter(Boolean);
   }
-  return { load, render, focus: () => box?.isConnected && box.focus() };
+  return { load, loadPicture, render, focus: () => box?.isConnected && box.focus() };
 }

@@ -1,0 +1,182 @@
+[
+ {
+  "read": "VQ WOE SMASHER a»)\nKG AKOYAN CLUB &»\nEe SSC ARN GT taal\nONE HAND MACE\nPHysiCAL DAMAGE: 50-83\nELEMENTAL DAMAGE: 29-38, 5-93\nCrimicAt Hit CHANCE: §.00%\n\nATTACKS PER SECOND: 1.49\nITEM LEVEL: 81\nREQUIRES: LEVEL 78, 122 STR\nGENERATE 1 GLORY WHEN YOU KILL AN ENEMY\n\nP5 ADDS 29 TO 38 FIRE DAMAGE\n\nP4 ADDS 5 TO 93 LIGHTNING DAMAGE\n\nP4 +236 TO ACCURACY RATING\n\n$3 25% REDUCED ATTRIBUTE REQUIREMENTS\n\n$2 GAIN 63 LIFE PER ENEMY KILLED\n\n$3 GAIN 27 MANA PER ENEMY KILLED\n-B/O 71 REGAL\n",
+  "base": "Akoyan Club",
+  "mods": [
+   [
+    "implicit.1702986429",
+    "Generate 1 Glory when you kill an enemy"
+   ],
+   [
+    "explicit.709508406",
+    "Adds 29 to 38 Fire Damage"
+   ],
+   [
+    "explicit.3336890334",
+    "Adds 5 to 93 Lightning Damage"
+   ],
+   [
+    "explicit.691932474",
+    "+236 to Accuracy Rating"
+   ],
+   [
+    "explicit.3639275092",
+    "25% reduced Attribute Requirements"
+   ],
+   [
+    "explicit.3695891184",
+    "Gain 63 Life per enemy killed"
+   ],
+   [
+    "explicit.1368271171",
+    "Gain 27 Mana per enemy killed"
+   ]
+  ]
+ },
+ {
+  "read": "VQ OBLIVION SLIVER a)\nx S RuBY © J)\nJEWEL\nITEM LEVEL: 80\nPi 20% INCREASED PRESENCE AREA OF EFFECT\n\nPi 5% INCREASED AREA OF EFFECT\n\n$1 12% INCREASED TOTEM PLACEMENT SPEED\n\n$1 9% INCREASED BLEEDING DURATION\n-B/O 1 CHAOS\n",
+  "base": "Ruby",
+  "mods": [
+   [
+    "explicit.101878827",
+    "20% increased Presence Area of Effect"
+   ],
+   [
+    "explicit.280731498",
+    "5% increased Area of Effect"
+   ],
+   [
+    "explicit.3374165039",
+    "12% increased Totem Placement speed"
+   ],
+   [
+    "explicit.1459321413",
+    "9% increased Bleeding Duration"
+   ]
+  ]
+ },
+ {
+  "read": "VQ RUNE CHANT a)\nx 3 AEGIS QUARTERSTAFF © Yj)\nQUARTERSTAFF\nPuysicaAt DAMAGE: 63-104\nELEMENTAL DAMAGE: 2-6, 6-110\nCriticat Hit CHANCE: 10.00%\n\nATTACKS PER SECOND: 1.30\nITEM LEVEL: 80\nREQuiRES: LEVEL 79, 127 DEX, 50 INT\n+14% TO BLOCK CHANCE\n\nP10 ADDS 2 TO 6 COLD DAMAGE\nPS ADDS 6 TO 110 LIGHTNING DAMAGE\nP4 85% INCREASED ELEMENTAL DAMAGE WITH ATTACKS\n$1 +32 TO DEXTERITY\n$1 LEECHES 8.55% OF PHYSICAL DAMAGE AS MANA\n$2 CAUSES 66% INCREASED STUN BUILDUP\n\n-B/O 2 REGAL\n",
+  "base": "Aegis Quarterstaff",
+  "mods": [
+   [
+    "implicit.1702195217",
+    "+14% to Block chance"
+   ],
+   [
+    "explicit.1037193709",
+    "Adds 2 to 6 Cold Damage"
+   ],
+   [
+    "explicit.3336890334",
+    "Adds 6 to 110 Lightning Damage"
+   ],
+   [
+    "explicit.387439868",
+    "85% increased Elemental Damage with Attacks"
+   ],
+   [
+    "explicit.3261801346",
+    "+32 to Dexterity"
+   ],
+   [
+    "explicit.669069897",
+    "Leeches 8.55% of Physical Damage as Mana"
+   ],
+   [
+    "explicit.791928121",
+    "Causes 66% increased Stun Buildup"
+   ]
+  ]
+ },
+ {
+  "read": "7 Чумная грань 5\n№ $ Спиралевидное копьё $ й\nКопьё\nФизический урон: 56-100\nШанс крит. попадания: 7.80%\n\nАтак в секунду: 1.45\nУровень предмета: 81\nТребует: Уровень 61, 34 Сила, 84 Ловк\nДарует умение Бросок копья\nФизический урон от ударов удачлив\n\nРЗ Добавляет от 18 до 29 физического урона\n$1 Дарует 83 здоровья за каждого убитого врага\n$1 Вызывает увеличенное на 76% накопление оглушения\n$2 56% повышение шанса критического удара\n-В/О 1 СНАОЗ\n",
+  "base": "Спиралевидное копьё",
+  "mods": [
+   [
+    "implicit.3587689189",
+    "Физический урон от ударов удачлив"
+   ],
+   [
+    "explicit.1940865751",
+    "Добавляет от 18 до 29 физического урона"
+   ],
+   [
+    "explicit.3695891184",
+    "Дарует 83 здоровья за каждого убитого врага"
+   ],
+   [
+    "explicit.791928121",
+    "Вызывает увеличенное на 76% накопление оглушения"
+   ],
+   [
+    "explicit.2375316951",
+    "56% повышение шанса критического удара"
+   ]
+  ]
+ },
+ {
+  "read": "(7 Рунный напев 5\n№ $ Боевой посох эгиды $ 2\nБоевой посох\nФизический урон: 63-104\nУрон от стихий: 2-6, 6-110\nшанс крит. попадания: 16.00%\n\nАтак в секунду: 1.30\nУровень предмета: 80\nТребует: Уровень 79, 127 Ловк, 50 Инт\n+14% к шансу блока\n\nРло Добавляет от 2 до 6 урона от холода\n\nР5 Добавляет от 6 до 110 урона от молнии\n\nР4 85% увеличение урона от стихий от умений атак\n\n$1 +32 к ловкости\n\n$1 8.55% физического урона от атак похищается в виде маны\n\n$2 Вызывает увеличенное на 66% накопление оглушения\n-В/О 2 ВЕСАТ\n",
+  "base": "Боевой посох эгиды",
+  "mods": [
+   [
+    "implicit.1702195217",
+    "+14% к шансу блока"
+   ],
+   [
+    "explicit.1037193709",
+    "Добавляет от 2 до 6 урона от холода"
+   ],
+   [
+    "explicit.3336890334",
+    "Добавляет от 6 до 110 урона от молнии"
+   ],
+   [
+    "explicit.387439868",
+    "85% увеличение урона от стихий от умений атак"
+   ],
+   [
+    "explicit.3261801346",
+    "+32 к ловкости"
+   ],
+   [
+    "explicit.669069897",
+    "8.55% физического урона от атак похищается в виде маны"
+   ],
+   [
+    "explicit.791928121",
+    "Вызывает увеличенное на 66% накопление оглушения"
+   ]
+  ]
+ },
+ {
+  "read": "(@ Племенной напев 5\nх 3 Фокус лучей $ й\nФокус\nЭнергетический щит: 157\nУровень предмета: 81\nТребует: Уровень 70, 64 Инт\n\nР4 +57 к максимуму энергетического щита\n\nР4 23% увеличение энергетического щита\n\nРа +18 к максимуму маны\n\n$1 35% снижение требований к характеристикам\n\n53 +32% к сопротивлению огню\n\n$2 21% повышение скорости перезарядки энергетического щита\n-В/О 2 СНАОЗ\n",
+  "base": "Фокус лучей",
+  "mods": [
+   [
+    "explicit.4052037485",
+    "+57 к максимуму энергетического щита"
+   ],
+   [
+    "explicit.4015621042",
+    "23% увеличение энергетического щита"
+   ],
+   [
+    "explicit.1050105434",
+    "+18 к максимуму маны"
+   ],
+   [
+    "explicit.3639275092",
+    "35% снижение требований к характеристикам"
+   ],
+   [
+    "explicit.3372524247",
+    "+32% к сопротивлению огню"
+   ],
+   [
+    "explicit.2339757871",
+    "21% повышение скорости перезарядки энергетического щита"
+   ]
+  ]
+ }
+]

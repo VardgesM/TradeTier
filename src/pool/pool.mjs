@@ -42,7 +42,7 @@ export const familyOfLadder = (i) => memo(`l${i}`, () => {
 export function familyOn(index, ids, desecrated) {
   const key = `${index}|${[...ids].sort()}|${desecrated}`;
   return memo(key, () => {
-    const mine = P.profiles[index].mods.filter((i) => ids.has(P.ladders[i].id));
+    const mine = P.profiles[index].mods.filter((i) => ids.has(P.ladders[i].id) && P.ladders[i].tiers.length);
     const own = mine.filter((i) => (P.ladders[i].kind === 'd') === desecrated);
     const fams = (own.length ? own : mine).map(familyOfLadder);
     if (!fams.length) return null;
@@ -95,15 +95,19 @@ export const runeNames = (i) => P.ladders[i].tiers.map((t) => t[2]);
 
 // A filter's wording in either language → stat numbers. The site can show English texts on
 // a localized page (its data is cached for a few minutes after switching languages).
+const unsigned = (s) => tight(s).replace(/\+#/g, '#'); // some filters are worded "+#%"
 export const idsOfText = (letter, text) => memo('texts', () => {
   const m = new Map();
-  for (const [k, f] of Object.entries(P.filters)) for (const x of [f[0], f[1]]) {
-    const key = `${k[0]}|${tight(x)}`;
+  for (const [k, f] of Object.entries(P.filters)) for (const x of [f[0], f[1], ...(P.aliases[k] || [])]) {
+    const key = `${k[0]}|${unsigned(x)}`;
     if (!m.has(key)) m.set(key, new Set());
     m.get(key).add(k.slice(1));
   }
   return m;
-}).get(`${letter}|${tight(text)}`) || new Set();
+}).get(`${letter}|${unsigned(text)}`) || new Set();
+
+// Every filter wording of an item's own mods, in both languages.
+export const wordings = () => memo('wordings', () => [...new Set(Object.entries(P.filters).filter(([k]) => k[0] !== 'p').flatMap(([k, f]) => [f[0], f[1], ...(P.aliases[k] || [])]))]);
 
 // A filter as the views use it, or null when we don't have it.
 export function filterFor(letter, id) {
@@ -120,7 +124,7 @@ export const rolls = (index, id) => P.profiles[index].mods.some((i) => P.ladders
 export function ladderFor(indexes, ids, desecrated) {
   for (const p of indexes || []) { const f = familyOn(p, ids, desecrated); if (f) return f; }
   if (indexes?.length) return null;
-  const all = P.ladders.flatMap((l, i) => ('nds'.includes(l.kind) && !l.hybrid && ids.has(l.id) ? [i] : []));
+  const all = P.ladders.flatMap((l, i) => ('nds'.includes(l.kind) && !l.hybrid && l.tiers.length && ids.has(l.id) ? [i] : []));
   return all.length === 1 ? familyOfLadder(all[0]) : null;
 }
 // The longest base name inside a line: magic items wrap it in affix names.

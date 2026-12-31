@@ -4,7 +4,7 @@
  * `floor` is the worst roll of the mod's tier; `filter` is null when we don't know the trade filter.
  */
 import { norm } from '../content/detect.mjs';
-import { computeAllTiers } from '../tiers/compute.mjs';
+import { computeAllTiers, tierCeil, tierFloor } from '../tiers/compute.mjs';
 import * as Pool from './pool.mjs';
 
 const RARITY = { rare: 'rare', редкий: 'rare', unique: 'unique', уникальный: 'unique', magic: 'magic', волшебный: 'magic', normal: 'normal', обычный: 'normal' };
@@ -18,7 +18,7 @@ const NUMBER = new RegExp(String.raw`([+-]?${N})(?:\((-?${N})[-–](-?${N})\))?`
 const LOCAL = ['', ' (На предмете)', ' (Local)'];
 const ARMED = /armour|helmet|gloves|boots|shield|buckler|focus|sword|axe|mace|spear|dagger|staff|flail|wand|bow|sceptre|trap|talisman|claw/;
 // "20% reduced" on the item is "-20% increased" in the filter
-const FLIP = [['increased', 'reduced'], ['more', 'less'], ['увеличение', 'уменьшение'], ['повышение', 'снижение'], ['повышение', 'понижение'], ['больше', 'меньше']];
+const FLIP = [['increased', 'reduced'], ['more', 'less'], ['увеличение', 'уменьшение'], ['повышение', 'снижение'], ['повышение', 'понижение'], ['больше', 'меньше'], ['faster', 'slower'], ['быстрее', 'медленнее']];
 
 function flips(text) {
   const out = [[text, 1]];
@@ -38,8 +38,11 @@ function match(letter, text, base) {
     for (const [wording, sign] of flips(plain)) {
       const found = LOCAL.flatMap((s) => [...Pool.idsOfText(letter, wording + s)].map((id) => ({ id, local: !!s })));
       if (!found.length) continue;
-      const rolled = base && Pool.bestId(found.map((f) => f.id), [base.index]);
-      const pick = (rolled && Pool.rolls(base.index, rolled) && found.find((f) => f.id === rolled)) || found.find((f) => f.local === local) || found[0];
+      const rolled = base ? found.filter((f) => Pool.rolls(base.index, f.id)) : [], sum = (list) => list.reduce((a, b) => a + b, 0);
+      const value = sum(nums.filter((_, k) => !((mask >> k) & 1)).map((m) => Number(m[1]) * sign));
+      // same wording, both possible here: the one whose tiers hold this number
+      const fits = (f) => Pool.ladderFor([base.index], new Set([f.id]), letter === 'd')?.tiers.some((t) => value >= sum(t.ranges.map((r) => r[0])) && value <= sum(t.ranges.map((r) => r[1])));
+      const pick = (rolled.length > 1 && rolled.find(fits)) || rolled[0] || found.find((f) => f.local === local) || found[0];
       const used = nums.filter((_, k) => !((mask >> k) & 1)).map((m) => {
         const v = Number(m[1]) * sign, r = m[2] == null ? [v, v] : [Number(m[2]) * sign, Number(m[3]) * sign].sort((a, b) => a - b);
         return [v, ...r];
@@ -64,12 +67,15 @@ function readMod({ letter, tier, lines }, base) {
     const ladder = base && Pool.ladderFor([base.index], new Set([hit.filter.id]), letter === 'd'), value = avg(hit.nums.map((x) => x[0]));
     const inverted = ladder ? ladder.inverted : value < 0;
     let floor = avg(hit.nums.map((x) => x[inverted ? 2 : 1])), rank = tier;
+    // outside of everything the base can roll: worth a check when the number was read off a picture
+    const all = ladder?.tiers.flatMap((x) => [tierFloor(ladder, x), tierCeil(ladder, x)]);
+    const odd = value == null ? hit.filter.en.includes('#') : !!all?.length && 'efd'.includes(letter) && (value < Math.min(...all) || value > Math.max(...all));
     // plain Ctrl+C has no tiers or ranges: find the tier the roll belongs to
-    if (tier == null && letter !== 'r' && ladder && hit.nums.every((x) => x[1] === x[2])) {
+    if (tier == null && letter !== 'r' && ladder) {
       const own = computeAllTiers(ladder).find((o) => (inverted ? value <= o.max : value >= o.min));
-      if (own) { floor = inverted ? own.max : own.min; rank = own.tier; }
+      if (own) { rank = own.tier; if (hit.nums.every((x) => x[1] === x[2])) floor = inverted ? own.max : own.min; }
     }
-    out.push({ letter, filter: hit.filter, text, tier: rank, inverted, value, floor });
+    out.push({ letter, filter: hit.filter, text, tier: rank, inverted, value, floor, odd });
   }
   return out;
 }
@@ -85,19 +91,24 @@ export function parseItem(text) {
   const advanced = sections.some((s) => s.some((l) => /^\{.*\}$/.test(l)));
   const mods = [];
   for (const s of sections.slice(1)) {
-    let cur = null;
+    let cur = null, plain = false;
     for (const raw of s) {
       const header = /^\{\s*(.*?)\s*\}$/.exec(raw);
       if (header) {
         const kind = header[1].split(/["(—]/)[0], tier = /\((?:Tier|Rank|Уровень|Ранг|Тир)\D*(\d+)\)/i.exec(header[1]);
+        plain = false;
         mods.push(cur = { letter: KIND.find(([re]) => re.test(kind))?.[1] || 'e', tier: tier ? Number(tier[1]) : null, lines: [] });
         continue;
       }
       if (/^\(.*\)$/.test(raw)) continue; // reminder text
       const flag = FLAG_RE.exec(raw), line = raw.replace(FLAG_RE, '').replace(/ — (Unscalable Value|Неизменяемое значение)$/i, '');
-      if (cur && !flag) cur.lines.push(line);
-      else if (flag) mods.push({ letter: FLAG[flag[1]], tier: null, lines: [line] });
-      else if (!advanced) mods.push({ letter: 'e', tier: null, lines: [line], guess: true }); // could be any line of the item
+      if (cur && !flag) { cur.lines.push(line); continue; }
+      if (!flag && advanced) continue;
+      // without headers neighbouring lines may be one mod; an unmarked one could be any line of the item
+      const letter = flag ? FLAG[flag[1]] : 'e', last = plain && mods.at(-1);
+      if (last && last.letter === letter) last.lines.push(line);
+      else mods.push({ letter, tier: null, lines: [line], guess: !flag });
+      plain = true;
     }
   }
 

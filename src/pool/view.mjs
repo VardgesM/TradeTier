@@ -117,10 +117,20 @@ export function createPoolView({ h, toast, sets }) {
     context: () => context(), redraw: () => { lastSig = null; render(); }, close: () => { mode = ''; lastSig = null; render(); },
   };
   const itemView = createItemView(env), setsView = createSetsView(env);
+  const pictureIn = (data) => [...(data?.files || [])].find((f) => f.type.startsWith('image/'));
+  const openPicture = (file) => { closeSuggest(); mode = 'item'; lastSig = null; itemView.loadPicture(file); };
+  root.addEventListener('dragover', (e) => { if (e.dataTransfer?.types.includes('Files')) e.preventDefault(); });
+  root.addEventListener('drop', (e) => {
+    const picture = pictureIn(e.dataTransfer);
+    if (picture) { e.preventDefault(); openPicture(picture); }
+  });
   root.addEventListener('paste', (e) => {
+    const picture = pictureIn(e.clipboardData);
+    if (picture) { e.preventDefault(); openPicture(picture); return; }
     const text = e.clipboardData?.getData('text/plain') || '';
     if (!/^-{6,}$/m.test(text)) return; // an ordinary paste into a field
     e.preventDefault();
+    closeSuggest();
     if (itemView.load(text)) { mode = 'item'; lastSig = null; render(); } else toast(t('itBad'));
   });
 

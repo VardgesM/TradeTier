@@ -6,6 +6,7 @@ import { setItemData, resolveFamily, norm } from '../src/content/detect.mjs';
 import { buildIndex } from '../src/content/stat-index.mjs';
 import * as Pool from '../src/pool/pool.mjs';
 import { parseItem } from '../src/pool/item.mjs';
+import { itemFromPicture } from '../src/pool/picture.mjs';
 import { parseSets, exportText } from '../src/bookmarks/model.mjs';
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url)));
@@ -53,7 +54,7 @@ test('every pool affix is addable: texts, tiers, no repeated wording within a ba
     const seen = new Map();
     for (const i of p.mods) {
       const l = pool.ladders[i], f = Pool.filterOf(l), k = `${l.kind === 'd'}${f[1]}`;
-      assert.ok(f[0] && f[1] && l.tiers.length);
+      assert.ok(f[0] && f[1] && (l.tiers.length || p.cls === 'tablet')); // some tablet mods have no number
       assert.ok(!seen.has(k) || seen.get(k) === l.id, k);
       seen.set(k, l.id);
     }
@@ -119,4 +120,59 @@ test('sets survive export and import, unknown kinds do not', () => {
   assert.equal(rest.length, 0);
   const { id, ...same } = back;
   assert.deepEqual(same, set);
+});
+
+test('an English item from the game', () => {
+  const it = parseItem(readFileSync(new URL('./items/magic-boots.en.txt', import.meta.url), 'utf8'));
+  assert.equal(it.base.names[0], 'Fortress Sabatons');
+  assert.deepEqual(it.mods.map((m) => [m.filter.id, m.tier, m.value, m.floor]), [['2250533757', 2, 30, 30], ['3362812763', 1, 43, 38]]);
+});
+
+test('text read off pictures, with its mistakes, gives the right mods and numbers', () => {
+  for (const c of read('./items/pictures.json')) {
+    const p = itemFromPicture(c.read), it = parseItem(p.text);
+    assert.ok(it.base.names.some((n) => norm(n) === norm(c.base)), c.base);
+    assert.deepEqual(p.missed, []);
+    assert.deepEqual(it.mods.map((m) => `${m.letter === 'i' ? 'implicit' : 'explicit'}.${m.filter.id}`), c.mods.map(([id]) => id));
+    c.mods.forEach(([, text], i) => {
+      const nums = (text.match(/\d+(\.\d+)?/g) || []).map(Number);
+      if (nums.length && it.mods[i].value != null) assert.equal(Math.abs(it.mods[i].value), nums.reduce((a, b) => a + b) / nums.length, text);
+    });
+  }
+  assert.equal(itemFromPicture('some words\n12 34\n'), null);
+});
+
+test('a picture of the detailed tooltip: kinds, ranges, wrapped lines, unknown lines, odd numbers', () => {
+  const p = itemFromPicture(['Нечестивое облачение', 'Энергетический щит: 940', 'Очернённое Префикс "Неукротимая" (Уровень: 3) — Энергетический щит', '90(80-91)% увеличение', 'энергетического щита',
+    'Суффикс "магмы" (Уровень: 2) — Огонь', '+390 к сопротивлению огню', 'Нечто совсем неизвестное 15 раз'].join('\n'));
+  const it = parseItem(p.text);
+  assert.deepEqual(it.mods.map((m) => [m.letter, m.value, m.floor, m.odd]), [['d', 90, 80, false], ['e', 390, it.mods[1].floor, true]]);
+  assert.deepEqual(p.missed, ['Нечто совсем неизвестное 15 раз']);
+});
+
+test('a tablet read off a game screenshot; the game words its mods unlike the site', () => {
+  const it = parseItem(itemFromPicture(readFileSync(new URL('./items/tablet.ocr.txt', import.meta.url), 'utf8')).text);
+  assert.equal(it.base.names[0], 'Breach Tablet');
+  assert.deepEqual(it.mods.map((m) => [m.letter + m.filter.id, m.tier, m.value, m.odd]), [
+    ['i2219129443', null, 6, false], ['e2895378479', 1, 20, false], ['e1276056105', 1, 32, false], [it.mods[3].letter + it.mods[3].filter.id, 1, 13, false], ['e3762913035', 1, 2, false]]);
+  assert.match(it.mods[3].filter.en, /^Monsters have #% increased Effectiveness$/);
+});
+
+test('every tablet mod has a filter, and "reduced" ones are negative', () => {
+  const mods = read('../tools/sources/mods.json').filter((m) => m.domain === 'tablet'), names = Object.values(read('../tools/sources/en-bases.json')).filter((b) => b.domain === 'tablet');
+  let n = 0;
+  const missing = new Set();
+  for (const m of mods) {
+    const base = names.find((b) => (m.spawn.find(([t]) => b.tags.includes(t))?.[1] ?? 0) > 0);
+    if (!base) continue;
+    for (const text of [m.text, m.ru]) {
+      const line = text.replace(/\[([^\]|]*\|)?([^\]]*)\]/g, '$2').replace(/\((\d+)-(\d+)\)/g, '$2'), it = parseItem(`Rarity: Magic\n${base.name}\n--------\n${line}`);
+      if (it.mods.length !== 1) { missing.add(m.type); continue; }
+      assert.equal(it.mods[0].odd, false, line);
+      if (/reduced|slower/.test(m.text)) assert.ok(it.mods[0].value < 0 && it.mods[0].tier === 1, line);
+      n++;
+    }
+  }
+  assert.deepEqual([...missing], []);
+  assert.ok(n > 150, String(n));
 });
