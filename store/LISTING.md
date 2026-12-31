@@ -31,6 +31,10 @@ ONLY WHAT THE BASE CAN ROLL
 • Regular, fractured, desecrated and crafted affixes, implicits, corruption enchantments, runes.
 • One click adds an affix to the search, another removes it.
 
+AN ITEM FROM THE GAME
+• Copy an item in the game and paste it, or paste its screenshot: the affixes, tiers and values are read for you. Pictures are read on your computer. Check the numbers, as reading can make mistakes.
+• Works with tablets too.
+
 BOOKMARKS AND HISTORY
 • Save a search in one click. Hover over a bookmark to see its affixes, tiers and values.
 • Folders, drag and drop, export and import, and your last 50 searches.
@@ -64,6 +68,10 @@ TradeTier ускоряет поиск вещей на торговом сайт�
 • Выберите базу или тип предмета и увидите возможные префиксы и суффиксы с тирами и нужным уровнем предмета.
 • Обычные, расколотые, очернённые и мастерские аффиксы, собственные свойства, зачарования от осквернения, руны.
 • Клик добавляет аффикс в поиск, повторный убирает.
+
+ПРЕДМЕТ ИЗ ИГРЫ
+• Скопируйте предмет в игре и вставьте его или вставьте его снимок: аффиксы, тиры и числа прочитаются сами. Картинки читаются на вашем компьютере. Проверьте числа: при чтении бывают ошибки.
+• Работает и с плитками.
 
 ЗАКЛАДКИ И ИСТОРИЯ
 • Сохраняйте поиск в один клик. Наведите на закладку, чтобы увидеть аффиксы, тиры и числа.
