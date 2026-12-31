@@ -12,6 +12,8 @@
 /* Equal side padding keeps the text centered and makes long lines (common in Russian)
    wrap instead of running under the badge. */
 .poe2tf-host { position: relative; box-sizing: border-box; padding-left: 7.4em; padding-right: 7.4em; }
+/* On hover the site shows the mod's name and level in the same place, so the badge gives way. */
+.poe2tf-host:hover > .poe2tf-badge { visibility: hidden; }
 /* The site's own tier label and mod name would otherwise drop below a wrapped line. */
 .poe2tf-host > .lc.l, .poe2tf-host > .lc.r { top: 0; }
 
@@ -29,6 +31,7 @@
   background: #2b2823;
   white-space: nowrap;
   box-sizing: border-box;
+  user-select: none;            /* stays out of copied text */
   min-width: 8.5em;             /* wider than the longest badge (e.g. "▼ ≈T11 ·high") so all match */
   text-align: center;          /* center content so they line up cleanly */
 }
