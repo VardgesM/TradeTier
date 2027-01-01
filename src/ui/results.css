@@ -50,12 +50,13 @@
 .poe2tf-slots-p { color: #e0706b; }
 .poe2tf-slots-s { color: #8fb8e6; }
 
-/* "Find similar" under the seller's buttons */
+/* "Find similar" under the seller's buttons, looking just like them */
 .poe2tf-similar {
-  display: block; margin: 8px 0 0; padding: 3px 9px; font: inherit; font-size: 0.9em; cursor: pointer;
-  color: #c8aa6e; background: #211e1a; border: 1px solid #46413a; border-radius: 3px;
+  display: block; width: fit-content; align-self: flex-start; justify-self: start; margin: 8px 0 0; padding: 1px 5px;
+  font: 12px/18px Verdana, Arial, Helvetica, sans-serif; cursor: pointer;
+  color: #e9cf9f; background: #222; border: 1px solid #444; border-radius: 0;
 }
-.poe2tf-similar:hover, .poe2tf-similar:focus-visible { color: #e9dcb8; border-color: #c8aa6e; }
+.poe2tf-similar:hover, .poe2tf-similar:focus-visible { background: #090909; }
 
 /* ── on/off toggle + ⓘ legend (default ON) ───────────────────────────────────
    Wrapper holds the button + legend and is the positioned element.
