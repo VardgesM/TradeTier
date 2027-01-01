@@ -50,6 +50,13 @@
 .poe2tf-slots-p { color: #e0706b; }
 .poe2tf-slots-s { color: #8fb8e6; }
 
+/* "Find similar" under the seller's buttons */
+.poe2tf-similar {
+  display: block; margin: 8px 0 0; padding: 3px 9px; font: inherit; font-size: 0.9em; cursor: pointer;
+  color: #c8aa6e; background: #211e1a; border: 1px solid #46413a; border-radius: 3px;
+}
+.poe2tf-similar:hover, .poe2tf-similar:focus-visible { color: #e9dcb8; border-color: #c8aa6e; }
+
 /* ── on/off toggle + ⓘ legend (default ON) ───────────────────────────────────
    Wrapper holds the button + legend and is the positioned element.
    Primary: docked inline in the search-controls row, beside "Clear" (.is-docked).

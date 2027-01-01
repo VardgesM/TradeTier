@@ -6,8 +6,10 @@ import { setItemData, resolveFamily, norm } from '../src/content/detect.mjs';
 import { buildIndex } from '../src/content/stat-index.mjs';
 import * as Pool from '../src/pool/pool.mjs';
 import { parseItem } from '../src/pool/item.mjs';
+import { itemFromResult, similarQuery } from '../src/pool/result-item.mjs';
 import { itemFromPicture, readItem } from '../src/pool/picture.mjs';
 import { tones, unframe } from '../src/ocr/tone.mjs';
+import { decodeState, encodeState, gist } from '../src/bookmarks/state.mjs';
 import { parseSets, exportText } from '../src/bookmarks/model.mjs';
 
 const read = (p) => JSON.parse(readFileSync(new URL(p, import.meta.url)));
@@ -243,4 +245,47 @@ test('newer mods: options in the wording, granted skills, special sources', () =
   // the usual stat wins over the same words from a special source
   const bow = parseItem('Rarity: Rare\nX\nWarmonger Bow\n--------\n+350 to Accuracy Rating');
   assert.equal(bow.mods[0].filter.id, '691932474');
+});
+
+test('a search result as an item', () => {
+  const line = (field, text, label = '') => ({ field: `stat.${field}`, text, label });
+  const short = (it) => it.mods.map((m) => [m.letter + m.filter?.id, m.tiers.join('+'), m.value, m.floor, m.inverted]);
+  const bow = itemFromResult({ names: ['Brimstone Guide', 'Gemini Bow'], rarity: 'rare', lines: [
+    line('rune.stat_1509134228', '54% increased Physical Damage'),
+    line('explicit.stat_1509134228', '145% increased Physical Damage', 'P3 [135—154]'),
+    line('explicit.stat_1940865751', 'Adds 16 to 38 Physical Damage', 'P3 [16—24 to 28—42]'),
+    line('explicit.stat_3639275092', '35% reduced Attribute Requirements', 'S1 [-35]'),
+    line('desecrated.stat_3336890334', 'Adds 1 to 68 Lightning Damage', 'P5 [1—4 to 63—82]'),
+    line('pseudo.pseudo_number_of_empty_prefix_mods', '1 Empty Prefix')] });
+  assert.equal(bow.base.names[0], 'Gemini Bow');
+  assert.deepEqual(short(bow), [['r1509134228', '', 54, 54, false], ['e1509134228', '3', 145, 135, false], ['e1940865751', '3', 27, 22, false],
+    ['e3639275092', '1', -35, -35, true], ['d3336890334', '5', 34.5, 32, false]]);
+  const mace = itemFromResult({ names: ['Кабаний промысел', 'Дубина из пня'], rarity: 'unique', lines: [
+    line('explicit.stat_210067635', '10% снижение скорости атаки', '[-10]'), line('explicit.stat_2895144208', 'Накладывает увечье при критическом ударе', '[1]')] });
+  assert.equal(mace.unique, true);
+  assert.deepEqual(mace.mods.map((m) => m.value), [-10, null]);
+  const sum = itemFromResult({ names: ['X', 'Gold Ring'], rarity: 'rare', lines: [line('explicit.stat_3299347043', '+100 to maximum Life', 'P4 [80—99] + S2 [10—12]')] });
+  assert.deepEqual(short(sum), [['e3299347043', '4+2', 100, 90, false]]);
+
+  const now = { status: { option: 'online' }, name: 'old', term: 'x', type: 'Bow', stats: [{ type: 'not', filters: [1] }], filters: { trade_filters: {} } };
+  const q = similarQuery(bow, now);
+  assert.deepEqual([q.status, q.name, q.term, q.type, q.filters], [{ option: 'online' }, undefined, undefined, 'Gemini Bow', { trade_filters: {} }]);
+  assert.deepEqual(q.stats[1].value, { min: 2 });
+  assert.deepEqual(q.stats[1].filters.map((f) => [f.id, f.value]), [['explicit.stat_1509134228', { min: 135 }], ['explicit.stat_1940865751', { min: 22 }],
+    ['explicit.stat_3639275092', { max: -35 }], ['desecrated.stat_3336890334', { min: 32 }]]);
+  const u = similarQuery(mace, null);
+  assert.deepEqual([u.name, u.type, u.stats], ['Кабаний промысел', 'Дубина из пня', [{ type: 'and', filters: [] }]]);
+  assert.equal(similarQuery(sum, null).stats.length, 1); // one affix: no need for a group of its own
+});
+
+test('a search in the address', async () => {
+  // as the site itself wrote it
+  const site = 'H4sIAAAAAAAACqtWKi5JLCktVrKqVsovKMnMz1OyUkrMq1Sq1QHLFCtZRVcrlVQWpILFU5R0lNIyc0pSi0ASsbWxtQADy6BQQQAAAA';
+  assert.deepEqual(await decodeState(site), { status: { option: 'any' }, stats: [{ type: 'and', filters: [] }] });
+  const q = { type: 'Золотое кольцо', stats: [] };
+  assert.deepEqual(await decodeState(await encodeState(q)), q);
+  assert.equal(await decodeState('pPwXdzYTm'), null);
+  const f = { id: 'explicit.stat_1', value: { min: 5 } };
+  assert.equal(gist({ type: 'A', stats: [{ type: 'and', filters: [] }, { type: 'count', value: { min: 1 }, filters: [{ ...f, disabled: false }] }] }), gist({ stats: [{ filters: [f] }], type: 'A' }));
+  assert.notEqual(gist({ type: 'A', stats: [{ filters: [f] }] }), gist({ type: 'A', stats: [] }));
 });

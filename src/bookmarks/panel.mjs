@@ -7,6 +7,8 @@ import * as M from './model.mjs';
 import * as store from './storage.mjs';
 import { readSearchName, readSnapshot } from './capture.mjs';
 import { createPoolView } from '../pool/view.mjs';
+import { similarQuery } from '../pool/result-item.mjs';
+import { decodeState, encodeState, gist } from './state.mjs';
 
 const RT = (typeof browser !== 'undefined' ? browser : chrome).runtime;
 let host = null, root = null, panel = null, tabBtn = null, list = null, bar = null, toastEl = null;
@@ -338,6 +340,20 @@ const HOTKEYS = {
 };
 
 /* Called after every page change: follow navigation and record executed searches. */
+// "Find similar" on a search result: a new tab with the search, where the panel shows the item to pick from.
+export async function findSimilar(item) {
+  const { live, ...loc } = here();
+  const query = similarQuery(item, loc.state && await decodeState(loc.state)), state = await encodeState(query);
+  await store.passItem(gist(query), item);
+  window.open(M.buildUrl({ ...loc, state }, null, false), '_blank', 'noopener');
+}
+async function showPassedItem() {
+  const state = here()?.state, query = state && await decodeState(state), item = query && await store.takeItem(gist(query));
+  if (!item) return;
+  await setUi({ open: true, tab: 'affixes' });
+  pool.showItem(item);
+}
+
 export function tick() {
   if (!panel) return;
   if (location.href !== lastHref) { lastHref = location.href; if (!editing && !menu && !dragId) render(); }
@@ -398,4 +414,5 @@ export async function initPanel() {
   });
   render();
   tick();
+  await showPassedItem();
 }

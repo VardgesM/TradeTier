@@ -13,6 +13,7 @@ import {
 import { statNumber } from './stat-index.mjs';
 import { freeSlots, ALLOWED } from './slots.mjs';
 import { baseInText, profile, isOwnMod } from '../pool/pool.mjs';
+import { itemFromResult } from '../pool/result-item.mjs';
 import { t, getLang } from '../i18n.mjs';
 
 const NS = 'poe2tf';
@@ -119,10 +120,38 @@ function addSlots(row) {
   mods[mods.length - 1].after(tag);
 }
 
+// Stays put between passes: a button replaced under the mouse would lose its click.
+let onSimilar = null;
+const fieldLine = (mod) => {
+  const main = mod.querySelector('[data-field]');
+  return { field: main?.getAttribute('data-field'), text: squish(main?.textContent), label: squish(mod.querySelector('.lc.l')?.textContent) };
+};
+function similar(row) {
+  const popup = row.querySelector('.item-popup');
+  const rarity = ['unique', 'rare', 'magic'].find((r) => popup?.classList.contains(`item-popup--${r}`)) || 'normal';
+  onSimilar(itemFromResult({
+    names: [...popup.querySelectorAll('.item-popup__header-line')].map((e) => squish(e.textContent)), rarity,
+    lines: [...popup.querySelectorAll('.item-mod')].map(fieldLine),
+  }));
+}
+function addSimilar(row) {
+  const place = row.querySelector('.right .details');
+  let b = row.querySelector(`.${NS}-similar`);
+  if (!place || !row.querySelector('.item-popup .item-mod [data-field^="stat."]')) { b?.remove(); return; }
+  if (!b) {
+    b = mk('button', `${NS}-similar`);
+    b.type = 'button';
+    b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); similar(row); });
+    place.append(b);
+  }
+  if (b.textContent !== t('similar')) { b.textContent = t('similar'); b.title = t('similarTip'); }
+}
+
 function annotate() {
   const sels = getSelections();
   updateToggle();
   clearAll();
+  document.querySelectorAll(ROWS).forEach(addSimilar);
   if (!enabled) return;
   document.querySelectorAll(ROWS).forEach(addSlots);
   if (!sels.length) return;
@@ -210,7 +239,8 @@ function updateToggle() {
   wrapEl.hidden = !document.querySelector(ROWS);
 }
 
-export function initResults() {
+export function initResults(openSimilar) {
+  onSimilar = openSimilar;
   obs = new MutationObserver(schedule);
   subscribe(schedule);
   run();

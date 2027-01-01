@@ -2,36 +2,44 @@
 import { t, getLang, typeName } from '../i18n.mjs';
 import { detectTypes } from '../content/detect.mjs';
 import * as Site from './site.mjs';
-import { parseItem } from './item.mjs';
+import { parseItem, isWanted, enough } from './item.mjs';
 import { readItem } from './picture.mjs';
 import { readPicture } from '../ocr/client.mjs';
 
 export function createItemView({ h, toast, run, langs, choose, target, redraw, close }) {
-  let item = null, scope = 'base', by = 'tier', need = 'all', some = 1, clear = true, box = null, busy = false, missed = null; // missed: lines of a picture we couldn't match
+  let item = null, scope = 'base', by = 'tier', need = 'all', some = 1, clear = true, box = null, busy = false, turn = 0, missed = null; // missed: lines of a picture we couldn't match
 
   function load(text) {
     const next = parseItem(text);
-    if (!next) return false;
+    if (next) show(next);
+    return !!next;
+  }
+
+  // `loose`: the item comes from a search result
+  function show(next, loose = false) {
     item = next; missed = null;
+    busy = false; turn++; // a picture still being read is no longer wanted
     scope = item.unique ? 'item' : item.base ? 'base' : 'keep';
     need = 'all';
-    // a unique item is found by its name; runes and implicits are rarely what one looks for
-    for (const m of item.mods) { m.on = !item.unique && 'efdm'.includes(m.letter); m.own = null; }
-    some = Math.max(1, item.mods.filter((m) => m.on).length - 1);
-    return true;
+    for (const m of item.mods) { m.on = isWanted(item, m); m.own = null; }
+    const count = item.mods.filter((m) => m.on).length;
+    some = loose ? enough(count) : Math.max(1, count - 1);
+    if (loose && some < count) need = 'some';
   }
 
   async function loadPicture(blob) {
-    if (busy) return;
+    const mine = ++turn; // the newest picture wins
     busy = true; item = null; redraw();
     try {
       const best = await readItem((lang) => readPicture(blob, lang), getLang() === 'ru' ? ['ru', 'en'] : ['en', 'ru']);
-      busy = false;
+      if (mine !== turn) return;
       if (best && load(best.text)) { missed = best.missed; toast(t('pcDone', { n: item.mods.length })); } else toast(t('pcNone'));
     } catch (e) {
+      if (mine !== turn) return;
       console.error('[TradeTier] picture:', e);
       toast(t('pcFail'));
-    } finally { busy = false; redraw(); }
+    }
+    busy = false; redraw();
   }
 
   const valueOf = (m) => m.own ?? (by === 'tier' ? m.floor : m.value) ?? '';
@@ -108,5 +116,5 @@ export function createItemView({ h, toast, run, langs, choose, target, redraw, c
         h('button', { type: 'button', class: 'go', disabled: !count && scope === 'keep', onclick: apply }, t('itGo'))),
     ].filter(Boolean);
   }
-  return { load, loadPicture, render, focus: () => box?.isConnected && box.focus() };
+  return { load, show, loadPicture, render, focus: () => box?.isConnected && box.focus() };
 }

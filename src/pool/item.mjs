@@ -120,15 +120,24 @@ export function parseItem(text) {
     }
   }
 
-  // The search adds up mods with the same filter, so they become one row.
+  const read = mods.flatMap((m) => readMod(m, base).filter((r) => r.filter || !m.guess));
+  for (const r of read) r.tiers = r.tier ? [r.tier] : [];
+  return { name: names.join(' '), title: names[0] || '', rarity, unique: rarity === 'unique', base, mods: joinMods(read) };
+}
+
+// What to search for at first: a unique item is found by its name; runes and implicits are rarely what one looks for.
+export const isWanted = (item, mod) => !item.unique && 'efdm'.includes(mod.letter);
+// With every affix required, a search result would mostly find just itself.
+export const enough = (count) => Math.max(1, Math.ceil(count / 2));
+
+// The search adds up mods with the same filter, so they become one row.
+export function joinMods(mods) {
   const byFilter = new Map(), rows = [];
-  for (const m of mods) for (const r of readMod(m, base)) {
-    if (!r.filter && m.guess) continue;
-    r.tiers = r.tier ? [r.tier] : [];
+  for (const r of mods) {
     const key = r.filter && r.letter + r.filter.id, old = key && byFilter.get(key);
     if (!old) { rows.push(r); if (key) byFilter.set(key, r); continue; }
     old.tiers.push(...r.tiers);
     for (const k of ['value', 'floor']) if (old[k] != null && r[k] != null) old[k] = Math.round((old[k] + r[k]) * 100) / 100;
   }
-  return { name: names.join(' '), title: names[0] || '', rarity, unique: rarity === 'unique', base, mods: rows };
+  return rows;
 }

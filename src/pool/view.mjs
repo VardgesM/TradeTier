@@ -124,7 +124,11 @@ export function createPoolView({ h, toast, sets }) {
     const picture = pictureIn(e.dataTransfer);
     if (picture) { e.preventDefault(); openPicture(picture); }
   });
-  root.addEventListener('paste', (e) => {
+  // On the whole page: once an item is shown, the focus is no longer in the panel.
+  document.addEventListener('paste', (e) => {
+    if (!root.getClientRects().length) return; // the tab isn't open
+    const path = e.composedPath();
+    if (!path.includes(root) && path[0].closest?.('input, textarea, [contenteditable]')) return; // the site's own field
     const picture = pictureIn(e.clipboardData);
     if (picture) { e.preventDefault(); openPicture(picture); return; }
     const text = e.clipboardData?.getData('text/plain') || '';
@@ -292,5 +296,11 @@ export function createPoolView({ h, toast, sets }) {
     clearTimeout(timer); timer = setTimeout(render, 200);
   }, true);
 
-  return { root, render, focus: () => (find.hidden ? baseInput : find).focus() };
+  const showItem = (item) => {
+    if (busy) return;
+    closeSuggest();
+    itemView.show(item, true); mode = 'item'; lastSig = null; render(); body.scrollTop = 0;
+  };
+
+  return { root, render, showItem, focus: () => (find.hidden ? baseInput : find).focus() };
 }

@@ -26,6 +26,15 @@ export function update(fn) {
 
 export async function loadUi() { return { open: false, tab: 'bookmarks', ...(await api.local.get(UI_KEY))[UI_KEY] }; }
 export const saveUi = (ui) => api.local.set({ [UI_KEY]: ui });
+// An item on its way to the tab that is being opened for it.
+const ITEM_KEY = 'tradetier-similar';
+export const passItem = (search, item) => api.local.set({ [ITEM_KEY]: { search, item } });
+export async function takeItem(search) {
+  const v = (await api.local.get(ITEM_KEY))[ITEM_KEY];
+  if (!v || v.search !== search) return null;
+  await api.local.remove(ITEM_KEY);
+  return v.item;
+}
 export function onChange(fn) {
   api.onChanged.addListener((changes, area) => { if (area === 'local' && changes[KEY]) fn(); });
 }

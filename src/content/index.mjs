@@ -13,7 +13,7 @@ import { detectLang, setLang } from '../i18n.mjs';
 import { buildIndex } from './stat-index.mjs';
 import { readTitle } from './rows.mjs';
 import { setPool, profileOfBase, familyOn } from '../pool/pool.mjs';
-import { initPanel, tick } from '../bookmarks/panel.mjs';
+import { initPanel, findSimilar, tick } from '../bookmarks/panel.mjs';
 
 const RT = (typeof browser !== 'undefined' ? browser : chrome).runtime;
 // Desecrated and fractured mods use the explicit ladder of the same stat.
@@ -87,7 +87,7 @@ async function scan() {
       setPool(pool, rest);
       setItemData(data);
       INDEX = buildIndex(data.stats);
-      initResults();
+      initResults((item) => findSimilar(item).catch((e) => console.error('[TradeTier] similar:', e)));
     });
     await loading;
   }
